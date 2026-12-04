@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Carregando } from "@/components/Estados";
 import { api, apagarToken, lerToken, mensagemDe, salvarToken, SESSAO_ENCERRADA, type Usuario } from "@/lib/api";
 
 interface Sessao {
@@ -24,6 +25,7 @@ export function useSessao() {
 
 export function SessaoProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const caminho = usePathname();
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [carregando, setCarregando] = useState(true);
 
@@ -63,33 +65,41 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <SessaoContext.Provider value={{ usuario, carregando, encerrada, entrar, sair }}>
-      <nav>
-        <Link href="/">Reservas de Salas</Link>
-        {usuario?.perfil === "ADMIN" && (
-          <>
-            <Link href="/solicitacoes">Solicitações</Link>
-            <Link href="/usuarios">Usuários</Link>
-          </>
-        )}
-        <span className="espaco" />
-        {usuario ? (
-          <>
-            <span>
-              {usuario.nome} ({usuario.perfil})
-            </span>
-            <button onClick={sair}>Sair</button>
-          </>
-        ) : (
-          !carregando &&
-          !falha && (
+      <a className="pular" href="#conteudo">
+        Pular para o conteúdo
+      </a>
+      <header>
+        <nav aria-label="Principal">
+          <Link href="/" className="marca" aria-current={caminho === "/" ? "page" : undefined}>Reservas de Salas</Link>
+          {usuario && <Link href="/salas" aria-current={caminho === "/salas" ? "page" : undefined}>Salas</Link>}
+          {usuario?.perfil === "ADMIN" && (
             <>
-              <Link href="/login">Entrar</Link>
-              <Link href="/cadastro">Cadastrar</Link>
+              <Link href="/solicitacoes" aria-current={caminho === "/solicitacoes" ? "page" : undefined}>Solicitações</Link>
+              <Link href="/usuarios" aria-current={caminho === "/usuarios" ? "page" : undefined}>Usuários</Link>
             </>
-          )
-        )}
-      </nav>
-      <main>
+          )}
+          <span className="espaco" />
+          {usuario ? (
+            <>
+              <span className="quem">
+                {usuario.nome} ({usuario.perfil})
+              </span>
+              <button className="secundario" onClick={sair}>
+                Sair
+              </button>
+            </>
+          ) : (
+            !carregando &&
+            !falha && (
+              <>
+                <Link href="/login" aria-current={caminho === "/login" ? "page" : undefined}>Entrar</Link>
+                <Link href="/cadastro" aria-current={caminho === "/cadastro" ? "page" : undefined}>Cadastrar</Link>
+              </>
+            )
+          )}
+        </nav>
+      </header>
+      <main id="conteudo" tabIndex={-1}>
         {falha ? (
           // Não renderiza a tela: ela redirecionaria ao login como se a sessão tivesse acabado.
           <>
@@ -105,8 +115,8 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Apenas esconde telas na interface; a autorização de fato é feita pela API. */
-export function SomenteAdmin({ children }: { children: React.ReactNode }) {
+/** Leva o visitante ao login. Apenas esconde telas; a autorização de fato é feita pela API. */
+export function RequerLogin({ children }: { children: React.ReactNode }) {
   const { usuario, carregando } = useSessao();
   const router = useRouter();
 
@@ -114,7 +124,19 @@ export function SomenteAdmin({ children }: { children: React.ReactNode }) {
     if (!carregando && !usuario) router.replace("/login");
   }, [carregando, usuario, router]);
 
-  if (carregando || !usuario) return <p>Carregando…</p>;
-  if (usuario.perfil !== "ADMIN") return <p className="erro">Acesso restrito ao administrador.</p>;
+  if (carregando || !usuario) return <Carregando />;
+  return <>{children}</>;
+}
+
+export function SomenteAdmin({ children }: { children: React.ReactNode }) {
+  return (
+    <RequerLogin>
+      <Admin>{children}</Admin>
+    </RequerLogin>
+  );
+}
+
+function Admin({ children }: { children: React.ReactNode }) {
+  if (useSessao().usuario?.perfil !== "ADMIN") return <p className="erro">Acesso restrito ao administrador.</p>;
   return <>{children}</>;
 }

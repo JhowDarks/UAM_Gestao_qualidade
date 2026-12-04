@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Carregando, Selo } from "@/components/Estados";
 import { SomenteAdmin } from "@/components/Sessao";
 import { api, mensagemDe, type Solicitacao } from "@/lib/api";
 
@@ -14,7 +15,7 @@ export default function Pagina() {
 
 function Solicitacoes() {
   const [status, setStatus] = useState("PENDENTE");
-  const [lista, setLista] = useState<Solicitacao[]>([]);
+  const [lista, setLista] = useState<Solicitacao[] | null>(null) /* null: primeira carga */;
   const [justificativas, setJustificativas] = useState<Record<number, string>>({});
   const [erro, setErro] = useState(""); // falha ao aprovar/rejeitar
   const [erroLista, setErroLista] = useState("");
@@ -51,26 +52,32 @@ function Solicitacoes() {
 
   return (
     <>
-      <h1>Solicitações de perfil</h1>
-      <div className="filtros">
-        <select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setErro("");
-          }}
-        >
-          <option value="PENDENTE">Pendentes</option>
-          <option value="APROVADA">Aprovadas</option>
-          <option value="REJEITADA">Rejeitadas</option>
-          <option value="">Todas</option>
-        </select>
+      <div className="titulo">
+        <h1>Solicitações de perfil</h1>
+      </div>
+      <div className="painel filtros">
+        <label>
+          Status
+          <select
+            aria-label="Status"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setErro("");
+            }}
+          >
+            <option value="PENDENTE">Pendentes</option>
+            <option value="APROVADA">Aprovadas</option>
+            <option value="REJEITADA">Rejeitadas</option>
+            <option value="">Todas</option>
+          </select>
+        </label>
       </div>
       {erro && <p className="erro" role="alert">{erro}</p>}
       {erroLista && <p className="erro" role="alert">{erroLista}</p>}
-      <div className="tabela">
-        <table className="cartoes">
+      {lista === null && <Carregando />}
+      <div className="tabela" hidden={!lista?.length}>
+        <table className="cartoes larga">
           <thead>
             <tr>
               <th>Nome</th>
@@ -82,28 +89,28 @@ function Solicitacoes() {
             </tr>
           </thead>
           <tbody>
-            {lista.map((s) => (
+            {lista?.map((s) => (
               <tr key={s.id}>
-                <td data-rotulo="Nome">{s.nome}</td>
-                <td data-rotulo="E-mail">{s.email}</td>
+                <td className="livre" data-rotulo="Nome"><span className="nome">{s.nome}</span></td>
+                <td className="livre" data-rotulo="E-mail"><span className="email">{s.email}</span></td>
                 <td data-rotulo="Perfil">{s.perfilSolicitado}</td>
                 <td data-rotulo="Solicitado em">{new Date(s.solicitadoEm).toLocaleString("pt-BR")}</td>
-                <td data-rotulo="Situação">
-                  {s.status}
+                <td className="livre" data-rotulo="Situação">
+                  <Selo valor={s.status} />
                   {s.analisadoPor && ` por ${s.analisadoPor}`}
                 </td>
-                <td data-rotulo="Justificativa">
+                <td className="livre" data-rotulo="Justificativa">
                   {s.status === "PENDENTE" ? (
-                    <>
+                    <div className="acoes empilhado">
                       <input
                         aria-label={`Justificativa para ${s.nome}`}
                         maxLength={500}
                         value={justificativas[s.id] ?? ""}
                         onChange={(e) => setJustificativas({ ...justificativas, [s.id]: e.target.value })}
-                      />{" "}
+                      />
                       <button onClick={() => analisar(s.id, "aprovar")}>Aprovar</button>
-                      <button onClick={() => analisar(s.id, "rejeitar")}>Rejeitar</button>
-                    </>
+                      <button className="perigo" onClick={() => analisar(s.id, "rejeitar")}>Rejeitar</button>
+                    </div>
                   ) : (
                     s.justificativa ?? "—"
                   )}
@@ -113,7 +120,7 @@ function Solicitacoes() {
           </tbody>
         </table>
       </div>
-      {!erroLista && lista.length === 0 && <p>Nenhuma solicitação.</p>}
+      {!erroLista && lista?.length === 0 && <p className="vazio">Nenhuma solicitação.</p>}
     </>
   );
 }

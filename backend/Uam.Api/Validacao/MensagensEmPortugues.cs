@@ -80,6 +80,7 @@ public static class MensagensEmPortugues
                     EmailAddressAttribute => "O campo {0} não é um e-mail válido.",
                     StringLengthAttribute { ErrorMessage: null, MinimumLength: > 0 } => "O campo {0} deve ter entre {2} e {1} caracteres.",
                     StringLengthAttribute { ErrorMessage: null } => "O campo {0} deve ter no máximo {1} caracteres.",
+                    RangeAttribute { ErrorMessage: null } => "O campo {0} deve estar entre {1} e {2}.",
                     _ => null, // atributos próprios já trazem a mensagem em português
                 };
                 if (mensagem is not null)

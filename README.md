@@ -99,8 +99,12 @@ Os padrões de desenvolvimento ficam em `backend/Uam.Api/appsettings.Development
 | `GET /api/auth/me` | autenticado | RF03 |
 | `GET /api/solicitacoes`, `POST /api/solicitacoes/{id}/aprovar` e `/rejeitar` | ADMIN | RF02 |
 | `GET /api/usuarios`, `GET` e `PUT /api/usuarios/{id}` | ADMIN | RF04 |
+| `GET /api/tipos-sala` | autenticado | RF06, RF32 |
+| `GET /api/salas` (filtros `nome`, `tipoSalaId`, `capacidadeMinima`, `ativa`), `GET /api/salas/{id}` | autenticado (não ADMIN vê só as ativas) | RF09, RF32 |
+| `POST /api/salas`, `PUT /api/salas/{id}` | ADMIN | RF06, RF07 |
+| `POST /api/salas/{id}/desativar` e `/reativar` | ADMIN | RF08 |
 
-No `PUT /api/usuarios/{id}`, o campo opcional `atualizadoEm` (o valor lido na consulta) faz a API responder 409 se o usuário tiver sido alterado nesse intervalo.
+No `PUT /api/salas/{id}` e no `PUT /api/usuarios/{id}`, o campo opcional `atualizadoEm` (o valor lido na consulta) faz a API responder 409 se o registro tiver sido alterado nesse intervalo.
 
 ### Verificação
 
