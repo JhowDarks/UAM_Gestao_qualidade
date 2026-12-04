@@ -1,0 +1,64 @@
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Uam.Api.Auth;
+using Uam.Api.Data;
+using Uam.Api.Domain;
+using Uam.Api.Validacao;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllers()
+    .AddMensagensEmPortugues()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
+builder.Services.AddProblemDetails();
+
+builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+    options.UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
+
+builder.Services.AddOptions<JwtOptions>()
+    .BindConfiguration("Jwt")
+    .Validate(o => o.Key.Length >= 32, "Configure Jwt__Key com pelo menos 32 caracteres.")
+    .ValidateOnStart();
+builder.Services.AddOptions<AdminOptions>().BindConfiguration("Admin");
+
+builder.Services.AddSingleton<TokenService>();
+builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IOptions<JwtOptions>>((options, jwt) =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters.ValidIssuer = jwt.Value.Issuer;
+        options.TokenValidationParameters.ValidAudience = jwt.Value.Audience;
+        options.TokenValidationParameters.IssuerSigningKey = jwt.Value.SigningKey;
+        options.Events = new JwtBearerEvents { OnTokenValidated = UsuarioAtualValidator.ValidarAsync };
+    });
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    var db = services.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+    await AdminSeeder.SeedAsync(
+        db,
+        services.GetRequiredService<IPasswordHasher<Usuario>>(),
+        services.GetRequiredService<IOptions<AdminOptions>>().Value,
+        app.Logger);
+}
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+
+app.Run();
+
+public partial class Program;
