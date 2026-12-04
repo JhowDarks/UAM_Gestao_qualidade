@@ -31,9 +31,9 @@ export default function Login() {
   }
 
   return (
-    <>
+    <div className="painel estreito">
       <h1>Entrar</h1>
-      {encerrada && <p role="status">Sua sessão foi encerrada. Entre novamente para continuar.</p>}
+      {encerrada && <p className="aviso" role="status">Sua sessão foi encerrada. Entre novamente para continuar.</p>}
       <form className="coluna" onSubmit={enviar}>
         <label>
           E-mail
@@ -44,8 +44,8 @@ export default function Login() {
           <input name="senha" type="password" required autoComplete="current-password" />
         </label>
         {erro && <p className="erro" role="alert">{erro}</p>}
-        <button disabled={enviando}>Entrar</button>
+        <button disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</button>
       </form>
-    </>
+    </div>
   );
 }
