@@ -1,0 +1,25 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; color: #1c1c1c; background: #fff; }
+nav { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; padding: 0.75rem 1.5rem; border-bottom: 1px solid #ddd; }
+.espaco { flex: 1; }
+main { max-width: 62rem; margin: 0 auto; padding: 1.5rem; }
+form.coluna { display: flex; flex-direction: column; gap: 0.75rem; max-width: 24rem; }
+label { display: flex; flex-direction: column; gap: 0.25rem; }
+input, select, button { font: inherit; padding: 0.4rem 0.6rem; }
+.filtros { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.tabela { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+td button { margin-right: 0.25rem; }
+.erro { color: #b00020; }
+.sucesso { color: #1b6e20; }
+
+/* Telas estreitas: cada linha vira um bloco, sem rolagem lateral para chegar às ações. */
+@media (max-width: 600px) {
+  .cartoes, .cartoes tbody, .cartoes tr, .cartoes td { display: block; width: 100%; }
+  .cartoes thead { display: none; }
+  .cartoes tr { padding: 0.75rem 0; border-bottom: 1px solid #ddd; }
+  .cartoes td { padding: 0.15rem 0; border: 0; overflow-wrap: anywhere; }
+  .cartoes td::before { content: attr(data-rotulo) ": "; font-weight: 600; }
+  .cartoes input { display: block; width: 100%; margin: 0.25rem 0 0.5rem; }
+}

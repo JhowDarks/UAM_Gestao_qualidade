@@ -1,0 +1,41 @@
+# Projeto completo (db, backend, frontend): docker compose up --build
+# Os valores padrão são apenas para uso local; podem ser trocados por variáveis de ambiente ou .env.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: uam
+      POSTGRES_PASSWORD: uam_dev
+      POSTGRES_DB: uam_reservas
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uam -d uam_reservas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=uam_reservas;Username=uam;Password=uam_dev
+      Jwt__Key: ${JWT_KEY:-chave-apenas-para-desenvolvimento-local-0123456789}
+      Admin__Nome: ${ADMIN_NOME:-Administrador}
+      Admin__Email: ${ADMIN_EMAIL:-admin@uam.local}
+      Admin__Senha: ${ADMIN_SENHA:-Admin@123}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8080
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
