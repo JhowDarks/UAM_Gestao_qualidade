@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Carregando, Selo } from "@/components/Estados";
 import { SomenteAdmin, useSessao } from "@/components/Sessao";
 import { api, ApiError, mensagemDe, type Usuario } from "@/lib/api";
 
@@ -12,13 +13,32 @@ export default function Pagina() {
   );
 }
 
+// Alvos para devolver o foco.
+const focoEditar = (id: number) => `editar-usuario-${id}`;
+
+function focar(id: string) {
+  // Se o botão sumiu (ex.: o usuário saiu do filtro), o foco vai para o título.
+  (document.getElementById(id) ?? document.getElementById("titulo-usuarios"))?.focus();
+}
+
 function Usuarios() {
   const [filtro, setFiltro] = useState({ busca: "", perfil: "", status: "" });
-  const [lista, setLista] = useState<Usuario[]>([]);
+  const [lista, setLista] = useState<Usuario[] | null>(null) /* null: primeira carga */;
   const [edicao, setEdicao] = useState<Usuario | null>(null);
-  const [erro, setErro] = useState("");
+  const [erro, setErro] = useState(""); // falha de um salvamento cujo formulário já não está aberto
+  const [erroLista, setErroLista] = useState("");
   const [conflito, setConflito] = useState(""); // aviso de edição sobre dados desatualizados
   const [versao, setVersao] = useState(0); // incrementar recarrega a lista com o filtro atual
+  const focoPendente = useRef<string | null>(null); // aplicado quando a lista recarregada chega
+
+  useEffect(() => {
+    const alvo = focoPendente.current;
+    if (!alvo) return;
+    focoPendente.current = null;
+    // Não tira o foco de quem já seguiu para outro campo.
+    const atual = document.activeElement;
+    if (!atual || atual === document.body || atual.id === alvo) focar(alvo);
+  }, [lista]);
 
   useEffect(() => {
     let atual = true; // false quando o filtro muda: a resposta antiga é descartada
@@ -27,12 +47,12 @@ function Usuarios() {
       (usuarios) => {
         if (!atual) return;
         setLista(usuarios);
-        setErro("");
+        setErroLista("");
       },
       (e) => {
         if (!atual) return;
         setLista([]);
-        setErro(mensagemDe(e));
+        setErroLista(mensagemDe(e));
       },
     );
     return () => {
@@ -40,69 +60,107 @@ function Usuarios() {
     };
   }, [filtro, versao]);
 
+  // A mensagem de uma ação anterior não vale para o novo resultado.
+  function filtrar(novo: typeof filtro) {
+    setErro("");
+    setFiltro(novo);
+  }
+
   return (
     <>
-      <h1>Usuários</h1>
-      <div className="filtros">
-        <input
-          aria-label="Buscar"
-          placeholder="Nome ou e-mail"
-          value={filtro.busca}
-          onChange={(e) => setFiltro({ ...filtro, busca: e.target.value })}
-        />
-        <select aria-label="Perfil" value={filtro.perfil} onChange={(e) => setFiltro({ ...filtro, perfil: e.target.value })}>
-          <option value="">Todos os perfis</option>
-          <option value="ADMIN">ADMIN</option>
-          <option value="PROFESSOR">PROFESSOR</option>
-          <option value="ALUNO">ALUNO</option>
-          <option value="PENDENTE">PENDENTE</option>
-        </select>
-        <select aria-label="Status" value={filtro.status} onChange={(e) => setFiltro({ ...filtro, status: e.target.value })}>
-          <option value="">Todos os status</option>
-          <option value="ATIVO">ATIVO</option>
-          <option value="INATIVO">INATIVO</option>
-        </select>
+      <div className="titulo">
+        <h1 id="titulo-usuarios" tabIndex={-1}>
+          Usuários
+        </h1>
+      </div>
+      <div className="painel filtros">
+        <label>
+          Buscar
+          <input
+            type="search"
+            aria-label="Buscar"
+            placeholder="Nome ou e-mail"
+            value={filtro.busca}
+            onChange={(e) => filtrar({ ...filtro, busca: e.target.value })}
+          />
+        </label>
+        <label>
+          Perfil
+          <select aria-label="Perfil" value={filtro.perfil} onChange={(e) => filtrar({ ...filtro, perfil: e.target.value })}>
+            <option value="">Todos os perfis</option>
+            <option value="ADMIN">ADMIN</option>
+            <option value="PROFESSOR">PROFESSOR</option>
+            <option value="ALUNO">ALUNO</option>
+            <option value="PENDENTE">PENDENTE</option>
+          </select>
+        </label>
+        <label>
+          Status
+          <select aria-label="Status" value={filtro.status} onChange={(e) => filtrar({ ...filtro, status: e.target.value })}>
+            <option value="">Todos os status</option>
+            <option value="ATIVO">ATIVO</option>
+            <option value="INATIVO">INATIVO</option>
+          </select>
+        </label>
       </div>
       {erro && <p className="erro" role="alert">{erro}</p>}
+      {erroLista && <p className="erro" role="alert">{erroLista}</p>}
       {edicao && (
         <Edicao
           key={`${edicao.id}-${edicao.atualizadoEm}`} // dados novos reiniciam o formulário
           usuario={edicao}
           aviso={conflito}
-          fechar={() => setEdicao(null)}
+          fechar={() => {
+            setEdicao(null);
+            focar(focoEditar(edicao.id));
+          }}
           recarregar={() => setVersao((v) => v + 1)}
           desatualizado={(novo, mensagem) => {
-            setConflito(mensagem);
-            setEdicao(novo);
+            // Se a pessoa já abriu outro formulário, ele não é substituído.
+            setEdicao((atual) => {
+              if (atual?.id !== novo.id) return atual;
+              setConflito(mensagem);
+              return novo;
+            });
           }}
+          falhouFechado={setErro}
           salvo={() => {
-            setEdicao(null);
+            // Fecha o formulário somente se ele ainda for o deste usuário.
+            setEdicao((atual) => (atual?.id === edicao.id ? null : atual));
+            focoPendente.current = focoEditar(edicao.id);
             setVersao((v) => v + 1);
           }}
         />
       )}
-      <div className="tabela">
-        <table>
+      {lista === null && <Carregando />}
+      <div className="tabela" hidden={!lista?.length}>
+        <table className="cartoes">
           <thead>
             <tr>
               <th>Nome</th>
               <th>E-mail</th>
               <th>Perfil</th>
               <th>Status</th>
-              <th></th>
+              <th>Ações</th>
             </tr>
           </thead>
           <tbody>
-            {lista.map((u) => (
+            {lista?.map((u) => (
               <tr key={u.id}>
-                <td>{u.nome}</td>
-                <td>{u.email}</td>
-                <td>{u.perfil}</td>
-                <td>{u.status}</td>
+                <td className="livre" data-rotulo="Nome">{u.nome}</td>
+                <td className="livre" data-rotulo="E-mail">{u.email}</td>
+                <td data-rotulo="Perfil">{u.perfil}</td>
+                <td data-rotulo="Status">
+                  <Selo valor={u.status} />
+                </td>
                 <td>
                   <button
+                    id={focoEditar(u.id)}
+                    className="secundario"
+                    aria-label={`Editar ${u.nome}`}
                     onClick={() => {
                       setConflito("");
+                      setErro("");
                       setEdicao(u);
                     }}
                   >
@@ -114,7 +172,7 @@ function Usuarios() {
           </tbody>
         </table>
       </div>
-      {!erro && lista.length === 0 && <p>Nenhum usuário.</p>}
+      {!erroLista && lista?.length === 0 && <p className="vazio">Nenhum usuário.</p>}
     </>
   );
 }
@@ -124,15 +182,24 @@ interface PropsEdicao {
   aviso: string;
   fechar: () => void;
   salvo: () => void;
+  /** Falha do envio quando o formulário já foi fechado ou trocado. */
+  falhouFechado: (mensagem: string) => void;
   recarregar: () => void;
   desatualizado: (novo: Usuario, mensagem: string) => void;
 }
 
-function Edicao({ usuario, aviso, fechar, salvo, recarregar, desatualizado }: PropsEdicao) {
+function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desatualizado }: PropsEdicao) {
   const { usuario: eu } = useSessao();
   const [form, setForm] = useState(usuario);
   const [erro, setErro] = useState(aviso);
   const proprio = eu?.id === usuario.id;
+  const montado = useRef(true);
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+    };
+  }, []);
 
   async function enviar(evento: React.FormEvent) {
     evento.preventDefault();
@@ -142,6 +209,7 @@ function Edicao({ usuario, aviso, fechar, salvo, recarregar, desatualizado }: Pr
       await api(`/usuarios/${usuario.id}`, { method: "PUT", body: { nome, email, perfil, status, atualizadoEm } });
       salvo();
     } catch (e) {
+      if (!montado.current) falhouFechado(`${form.nome.trim()} não foi salvo. ${mensagemDe(e)}`);
       setErro(mensagemDe(e));
       if (!(e instanceof ApiError) || e.status !== 409) return;
       recarregar();
@@ -157,7 +225,7 @@ function Edicao({ usuario, aviso, fechar, salvo, recarregar, desatualizado }: Pr
 
   return (
     <form
-      className="coluna"
+      className="painel coluna"
       onSubmit={enviar}
       // Erro do envio anterior some ao alterar um campo ou quando o navegador bloqueia o novo envio.
       onChange={() => setErro("")}
@@ -166,7 +234,7 @@ function Edicao({ usuario, aviso, fechar, salvo, recarregar, desatualizado }: Pr
       <h2>Editar {usuario.nome}</h2>
       <label>
         Nome
-        <input required maxLength={150} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
+        <input autoFocus required maxLength={150} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
       </label>
       <label>
         E-mail
@@ -197,9 +265,9 @@ function Edicao({ usuario, aviso, fechar, salvo, recarregar, desatualizado }: Pr
         </select>
       </label>
       {erro && <p className="erro" role="alert">{erro}</p>}
-      <div className="filtros">
+      <div className="acoes">
         <button>Salvar</button>
-        <button type="button" onClick={fechar}>
+        <button type="button" className="secundario" onClick={fechar}>
           Cancelar
         </button>
       </div>

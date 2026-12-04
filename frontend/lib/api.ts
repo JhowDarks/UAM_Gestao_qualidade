@@ -25,6 +25,23 @@ export interface Solicitacao {
   analisadoPor: string | null;
 }
 
+export interface TipoSala {
+  id: number;
+  nome: string;
+}
+
+export interface Sala {
+  id: number;
+  nome: string;
+  tipoSalaId: number;
+  tipoSala: string;
+  capacidade: number;
+  localizacao: string;
+  ativa: boolean;
+  criadoEm: string;
+  atualizadoEm: string;
+}
+
 const CHAVE_TOKEN = "uam.token";
 
 export const lerToken = () => localStorage.getItem(CHAVE_TOKEN);

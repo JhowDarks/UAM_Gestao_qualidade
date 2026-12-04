@@ -7,6 +7,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<SolicitacaoPerfil> Solicitacoes => Set<SolicitacaoPerfil>();
+    public DbSet<TipoSala> TiposSala => Set<TipoSala>();
+    public DbSet<Sala> Salas => Set<Sala>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -49,6 +51,36 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(s => s.UsuarioId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(s => s.AnalisadoPor).WithMany()
                 .HasForeignKey(s => s.AnalisadoPorId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<TipoSala>(e =>
+        {
+            e.ToTable("tipo_sala");
+            e.Property(t => t.Id).HasColumnName("id");
+            e.Property(t => t.Nome).HasColumnName("nome").HasMaxLength(50);
+            e.HasIndex(t => t.Nome).IsUnique().HasDatabaseName("ux_tipo_sala_nome");
+            // Lista fixa: não há CRUD de tipos.
+            e.HasData(
+                new TipoSala { Id = 1, Nome = "Laboratório" },
+                new TipoSala { Id = 2, Nome = "Auditório" },
+                new TipoSala { Id = 3, Nome = "Sala de aula" });
+        });
+
+        builder.Entity<Sala>(e =>
+        {
+            e.ToTable("sala", t => t.HasCheckConstraint("ck_sala_capacidade", "capacidade > 0"));
+            e.Property(s => s.Id).HasColumnName("id");
+            e.Property(s => s.TipoSalaId).HasColumnName("tipo_sala_id");
+            // A unicidade do nome ignora maiúsculas: índice ux_sala_nome sobre lower(nome), criado na migration.
+            e.Property(s => s.Nome).HasColumnName("nome").HasMaxLength(100);
+            e.Property(s => s.Capacidade).HasColumnName("capacidade");
+            e.Property(s => s.Localizacao).HasColumnName("localizacao").HasMaxLength(150);
+            e.Property(s => s.Ativa).HasColumnName("ativa");
+            e.Property(s => s.CriadoEm).HasColumnName("criado_em");
+            // Token de concorrência: o UPDATE só vale se a linha não mudou desde a leitura.
+            e.Property(s => s.AtualizadoEm).HasColumnName("atualizado_em").IsConcurrencyToken();
+            e.HasOne(s => s.TipoSala).WithMany()
+                .HasForeignKey(s => s.TipoSalaId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
