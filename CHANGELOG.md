@@ -43,7 +43,7 @@ Entrega parcial referente ao módulo de **Usuários e Perfis (RF01–RF05)** na 
 - Testes unitários (`TokenServiceTests`, `UsuarioTests`) e de integração com `WebApplicationFactory<Program>` em bancos PostgreSQL temporários (`AdminSeedTests`, `AutenticacaoTests`, `AutorizacaoTests`, `MensagensValidacaoTests`, `RegistroTests`, `SolicitacoesTests`, `UsuariosTests`).
 
 #### Infraestrutura, configuração e documentação
-- `docker-compose.db.yml` (PostgreSQL 17 Alpine para desenvolvimento e testes locais) e `docker-compose.yml` (serviços `db`, `backend` e `frontend`).
+- `docker-compose.yml` (serviços `db`, `backend` e `frontend`).
 - `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile` (com `ARG BACKEND_URL`), `frontend/.dockerignore`, `backend/dotnet-tools.json` e `.gitignore`.
 
 ### Alterado

@@ -19,3 +19,6 @@ pgdata/
 # Variáveis de ambiente
 .env
 .env.*
+
+# Banco apenas para desenvolvimento local
+docker-compose.db.yml

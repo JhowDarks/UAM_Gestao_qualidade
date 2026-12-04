@@ -47,7 +47,7 @@ docker compose up --build
 
 Sobe o PostgreSQL, a API e o frontend em http://localhost:3000 (só o frontend é publicado; a API é acessada por ele em `/api`). As migrations e o administrador base são aplicados na inicialização. Credenciais e chave podem ser trocadas pelas variáveis `ADMIN_EMAIL`, `ADMIN_SENHA`, `ADMIN_NOME` e `JWT_KEY`; os padrões servem **apenas para uso local**. `docker compose down` para os serviços e `docker compose down -v` também apaga os dados.
 
-O `docker-compose.yml` e o `docker-compose.db.yml` compartilham o mesmo serviço e volume de banco. O completo não publica a porta 5432; para desenvolver ou rodar os testes, suba o `docker-compose.db.yml`.
+O `docker-compose.yml` não publica a porta 5432; para desenvolver ou rodar os testes, suba um PostgreSQL à parte (veja abaixo).
 
 ## Desenvolvimento local
 
@@ -57,7 +57,9 @@ Pré-requisitos: .NET SDK 10 com o ASP.NET Core (runtime e targeting pack), Node
 
 ```sh
 # 1. PostgreSQL
-docker compose -f docker-compose.db.yml up -d
+docker run -d --name uam-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=uam -e POSTGRES_PASSWORD=uam_dev -e POSTGRES_DB=uam_reservas \
+  postgres:17-alpine
 
 # 2. API em http://localhost:5080 (aplica as migrations e cria o administrador na inicialização)
 cd backend
