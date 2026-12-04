@@ -1,0 +1,24 @@
+# Maestri
+.maestri/
+
+# .NET
+bin/
+obj/
+TestResults/
+
+# Node / Next.js
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Dados locais do banco
+db_data/
+pgdata/
+
+# Variáveis de ambiente
+.env
+.env.*
+
+# Banco apenas para desenvolvimento local
+docker-compose.db.yml
