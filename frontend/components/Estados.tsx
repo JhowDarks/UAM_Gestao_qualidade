@@ -15,6 +15,8 @@ const TONS: Record<string, string> = {
   EXCLUIDO: "off",
   REJEITADA: "off",
   PENDENTE: "espera",
+  CONFIRMADA: "ok",
+  CANCELADA: "off",
 };
 
 export function Selo({ valor }: { valor: string }) {

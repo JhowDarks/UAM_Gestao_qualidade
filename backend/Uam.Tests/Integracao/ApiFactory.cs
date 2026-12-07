@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -31,6 +32,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     private readonly string _connectionString;
 
+    /// <summary>Relógio da API; por padrão é o real. Ver <see cref="RelogioDeTeste.Fixar"/>.</summary>
+    public RelogioDeTeste Tempo { get; } = new();
+
     public ApiFactory()
     {
         var baseConnection = Environment.GetEnvironmentVariable("UAM_TEST_DB")
@@ -49,6 +53,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Admin:Email", AdminEmail);
         builder.UseSetting("Admin:Senha", AdminSenha);
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        builder.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(Tempo));
     }
 
     public async Task InitializeAsync()
@@ -118,4 +123,14 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         resposta.EnsureSuccessStatusCode();
         return usuario with { Perfil = Enum.Parse<Perfil>(perfil) };
     }
+}
+
+public class RelogioDeTeste : TimeProvider
+{
+    private DateTimeOffset? _agora;
+
+    /// <summary>Fixa a hora local de São Paulo (UTC-3, sem horário de verão).</summary>
+    public void Fixar(DateTime local) => _agora = new DateTimeOffset(local, TimeSpan.FromHours(-3));
+
+    public override DateTimeOffset GetUtcNow() => _agora?.ToUniversalTime() ?? base.GetUtcNow();
 }

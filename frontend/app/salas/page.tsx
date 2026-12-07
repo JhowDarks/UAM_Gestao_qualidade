@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Confirmacao } from "@/components/Confirmacao";
 import { Carregando, Selo } from "@/components/Estados";
 import { RequerLogin, useSessao } from "@/components/Sessao";
 import { api, ApiError, mensagemDe, type Sala, type TipoSala } from "@/lib/api";
@@ -42,6 +43,7 @@ function Salas() {
   const [sucesso, setSucesso] = useState("");
   const [alterando, setAlterando] = useState<number | null>(null);
   const [versao, setVersao] = useState(0); // incrementar recarrega a lista com o filtro atual
+  const [desativacao, setDesativacao] = useState<{ sala: Sala; reservas: number } | null>(null);
   const [capacidadeIncompleta, setCapacidadeIncompleta] = useState(false); // ex.: "1e" ou "-"
   const [limpezas, setLimpezas] = useState(0); // recria o campo numérico, que guarda texto inválido
   const focoPendente = useRef<string | null>(null); // aplicado quando a lista recarregada chega
@@ -111,13 +113,31 @@ function Salas() {
     setEdicao(alvo);
   }
 
+  /** Consulta quantas reservas serão canceladas antes de pedir a confirmação. */
+  async function pedirDesativacao(sala: Sala) {
+    setErro("");
+    setSucesso("");
+    setAlterando(sala.id);
+    try {
+      const { reservasFuturas } = await api<{ reservasFuturas: number }>(`/salas/${sala.id}/desativacao`);
+      setDesativacao({ sala, reservas: reservasFuturas });
+    } catch (e) {
+      setErro(mensagemDe(e));
+    }
+    setAlterando(null);
+  }
+
   async function alternar(sala: Sala) {
     setErro("");
     setSucesso("");
     setAlterando(sala.id);
     try {
-      await api(`/salas/${sala.id}/${sala.ativa ? "desativar" : "reativar"}`, { method: "POST" });
-      setSucesso(`${nomeDaSala(sala.nome)} ${sala.ativa ? "desativada" : "reativada"}.`);
+      const resposta = await api<{ reservasCanceladas?: number }>(`/salas/${sala.id}/${sala.ativa ? "desativar" : "reativar"}`, { method: "POST" });
+      const canceladas = resposta?.reservasCanceladas ?? 0;
+      setSucesso(
+        `${nomeDaSala(sala.nome)} ${sala.ativa ? "desativada" : "reativada"}.` +
+          (canceladas ? ` ${canceladas === 1 ? "1 reserva futura cancelada" : `${canceladas} reservas futuras canceladas`}.` : ""),
+      );
       // O formulário aberto ficou com a versão antiga do registro.
       fecharDe(sala.id);
     } catch (e) {
@@ -140,6 +160,28 @@ function Salas() {
           </button>
         )}
       </div>
+
+      {desativacao && (
+        <Confirmacao
+          titulo={`Desativar ${nomeDaSala(desativacao.sala.nome)}?`}
+          confirmar="Desativar sala"
+          foco={focoSituacao(desativacao.sala.id)}
+          cancelar={() => setDesativacao(null)}
+          aoConfirmar={() => {
+            setDesativacao(null);
+            alternar(desativacao.sala);
+          }}
+        >
+          <p>
+            {desativacao.reservas === 0
+              ? "Nenhuma reserva futura será cancelada."
+              : desativacao.reservas === 1
+                ? "1 reserva futura será cancelada."
+                : `${desativacao.reservas} reservas futuras serão canceladas.`}{" "}
+            Reservas em andamento e passadas permanecem. Reativar a sala não restaura as canceladas.
+          </p>
+        </Confirmacao>
+      )}
 
       {sucesso && <p className="sucesso" role="status">{sucesso}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
@@ -299,7 +341,7 @@ function Salas() {
                             className={s.ativa ? "perigo" : "secundario"}
                             aria-label={`${s.ativa ? "Desativar" : "Reativar"} ${s.nome}`}
                             disabled={alterando === s.id}
-                            onClick={() => alternar(s)}
+                            onClick={() => (s.ativa ? pedirDesativacao(s) : alternar(s))}
                           >
                             {s.ativa ? "Desativar" : "Reativar"}
                           </button>
