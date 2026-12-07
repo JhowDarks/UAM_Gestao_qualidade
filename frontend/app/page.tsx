@@ -20,6 +20,15 @@ export default function Inicio() {
           </p>
           <ul className="atalhos">
             <Atalho href="/salas" titulo="Salas" descricao="Consulte os espaços e suas características." />
+            {usuario.perfil === "PROFESSOR" && (
+              <>
+                <Atalho href="/reservas" titulo="Minhas reservas" descricao="Crie, altere e cancele suas reservas." />
+                <Atalho href="/disponibilidade" titulo="Disponibilidade" descricao="Encontre salas livres por data e horário." />
+              </>
+            )}
+            {(usuario.perfil === "PROFESSOR" || usuario.perfil === "ADMIN") && (
+              <Atalho href="/agenda" titulo="Agenda" descricao="Veja os horários ocupados de uma sala." />
+            )}
             {usuario.perfil === "ADMIN" && (
               <>
                 <Atalho href="/solicitacoes" titulo="Solicitações" descricao="Analise os pedidos de perfil." />
