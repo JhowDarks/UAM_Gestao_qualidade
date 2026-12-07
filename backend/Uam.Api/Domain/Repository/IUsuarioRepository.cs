@@ -12,6 +12,8 @@ public interface IUsuarioRepository
     Task<bool> ExisteEmailAsync(string email, int? ignorarId = null);
     Task<bool> EhAdminAtivoAsync(int id);
     Task<bool> EhProfessorAtivoAsync(int id);
+    Task<bool> PodeInscreverAsync(int id);
+    Task<List<Usuario>> ListarProfessoresAtivosAsync();
     void Adicionar(Usuario usuario);
     /// <summary>Advisory lock (até o fim da transação) que serializa as edições de usuários.</summary>
     Task TravarEdicaoAsync();

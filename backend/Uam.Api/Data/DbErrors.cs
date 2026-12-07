@@ -25,4 +25,7 @@ public static class DbErrors
 
     public static bool IsConflitoDeProfessor(this DbUpdateException ex) =>
         ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation, ConstraintName: "ex_reserva_professor" };
+
+    public static bool IsInscricaoDuplicada(this DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_inscricao_ativa" };
 }

@@ -21,14 +21,14 @@ public record ReservaResponse(
     int Id, string Nome, string Descricao, int TipoAtividadeId, string TipoAtividade, int SalaId, string Sala,
     int ProfessorId, string Professor, DateOnly Data, TimeOnly HoraInicio, TimeOnly HoraFim, int LimiteParticipantes,
     StatusReserva Status, bool Iniciada, bool Encerrada, DateTime CriadoEm, DateTime AtualizadoEm, DateTime? CanceladaEm,
-    bool SalaAtiva)
+    bool SalaAtiva, int Inscritos = 0)
 {
     /// <summary>Exige Sala, Professor e TipoAtividade carregados.</summary>
-    public static ReservaResponse De(Reserva r, DateTime agoraLocal) => new(
+    public static ReservaResponse De(Reserva r, DateTime agoraLocal, int inscritos = 0) => new(
         r.Id, r.Nome, r.Descricao, r.TipoAtividadeId, r.TipoAtividade.Nome, r.SalaId, r.Sala.Nome,
         r.ProfessorId, r.Professor.Nome, r.Data, r.HoraInicio, r.HoraFim, r.LimiteParticipantes,
         r.Status, r.Iniciada(agoraLocal), r.Encerrada(agoraLocal), r.CriadoEm, r.AtualizadoEm, r.CanceladaEm,
-        r.Sala.Ativa);
+        r.Sala.Ativa, inscritos);
 }
 
 /// <summary>Quantas reservas a ação (desativar sala, inativar ou rebaixar professor) cancelaria.</summary>
