@@ -26,15 +26,15 @@ export default function Cadastro() {
 
   if (concluido)
     return (
-      <>
+      <div className="painel estreito">
         <h1>Cadastro enviado</h1>
-        <p className="sucesso">Aguarde a aprovação do administrador para entrar.</p>
+        <p className="sucesso" role="status">Aguarde a aprovação do administrador para entrar.</p>
         <Link href="/login">Ir para o login</Link>
-      </>
+      </div>
     );
 
   return (
-    <>
+    <div className="painel estreito">
       <h1>Cadastro</h1>
       <form className="coluna" onSubmit={enviar}>
         <label>
@@ -57,8 +57,8 @@ export default function Cadastro() {
           </select>
         </label>
         {erro && <p className="erro" role="alert">{erro}</p>}
-        <button disabled={enviando}>Cadastrar</button>
+        <button disabled={enviando}>{enviando ? "Enviando…" : "Cadastrar"}</button>
       </form>
-    </>
+    </div>
   );
 }

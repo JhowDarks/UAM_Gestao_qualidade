@@ -39,3 +39,21 @@ public record AnaliseRequest([StringLength(500), SemCaractereNulo] string? Justi
 public record SolicitacaoResponse(
     int Id, int UsuarioId, string Nome, string Email, Perfil PerfilSolicitado, StatusSolicitacao Status,
     string? Justificativa, DateTime SolicitadoEm, DateTime? AnalisadoEm, string? AnalisadoPor);
+
+public record TipoSalaResponse(int Id, string Nome);
+
+public record SalaRequest(
+    [Required, StringLength(100), SemCaractereNulo] string Nome,
+    [Required] int? TipoSalaId,
+    [Required, Range(1, 100_000)] int? Capacidade,
+    [Display(Name = "Localização"), Required, StringLength(150), SemCaractereNulo] string Localizacao,
+    // Usado só na alteração: mesmo controle de edição concorrente dos usuários.
+    DateTime? AtualizadoEm = null);
+
+public record SalaResponse(
+    int Id, string Nome, int TipoSalaId, string TipoSala, int Capacidade, string Localizacao, bool Ativa,
+    DateTime CriadoEm, DateTime AtualizadoEm)
+{
+    public static SalaResponse De(Sala s) =>
+        new(s.Id, s.Nome, s.TipoSalaId, s.TipoSala.Nome, s.Capacidade, s.Localizacao, s.Ativa, s.CriadoEm, s.AtualizadoEm);
+}

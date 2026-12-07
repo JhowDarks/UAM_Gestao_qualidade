@@ -22,6 +22,58 @@ namespace Uam.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Uam.Api.Domain.Sala", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Ativa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ativa");
+
+                    b.Property<DateTime>("AtualizadoEm")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("atualizado_em");
+
+                    b.Property<int>("Capacidade")
+                        .HasColumnType("integer")
+                        .HasColumnName("capacidade");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criado_em");
+
+                    b.Property<string>("Localizacao")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("localizacao");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nome");
+
+                    b.Property<int>("TipoSalaId")
+                        .HasColumnType("integer")
+                        .HasColumnName("tipo_sala_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TipoSalaId");
+
+                    b.ToTable("sala", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sala_capacidade", "capacidade > 0");
+                        });
+                });
+
             modelBuilder.Entity("Uam.Api.Domain.SolicitacaoPerfil", b =>
                 {
                     b.Property<int>("Id")
@@ -81,6 +133,47 @@ namespace Uam.Api.Data.Migrations
                             t.HasCheckConstraint("ck_solicitacao_perfil", "perfil_solicitado IN ('PROFESSOR','ALUNO')");
 
                             t.HasCheckConstraint("ck_solicitacao_status", "status IN ('PENDENTE','APROVADA','REJEITADA')");
+                        });
+                });
+
+            modelBuilder.Entity("Uam.Api.Domain.TipoSala", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("nome");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nome")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tipo_sala_nome");
+
+                    b.ToTable("tipo_sala", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Nome = "Laboratório"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Nome = "Auditório"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Nome = "Sala de aula"
                         });
                 });
 
@@ -146,6 +239,17 @@ namespace Uam.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_usuario_status", "status IN ('ATIVO','INATIVO','EXCLUIDO')");
                         });
+                });
+
+            modelBuilder.Entity("Uam.Api.Domain.Sala", b =>
+                {
+                    b.HasOne("Uam.Api.Domain.TipoSala", "TipoSala")
+                        .WithMany()
+                        .HasForeignKey("TipoSalaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TipoSala");
                 });
 
             modelBuilder.Entity("Uam.Api.Domain.SolicitacaoPerfil", b =>
