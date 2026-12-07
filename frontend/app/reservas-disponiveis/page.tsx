@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Confirmacao } from "@/components/Confirmacao";
 import { Carregando, Selo } from "@/components/Estados";
 import { RequerPerfil } from "@/components/Sessao";
 import { api, mensagemDe, type Inscricao, type PaginaReservas, type ProfessorResumo, type ReservaDisponivel, type TipoAtividade } from "@/lib/api";
-import { dataBr } from "@/lib/datas";
+import { dataBr, prazoCancelamentoEncerrado } from "@/lib/datas";
 
 export default function Pagina() {
   return (
@@ -255,6 +256,7 @@ function Disponiveis() {
               </thead>
               <tbody>
                 {dados.itens.map((r) => {
+                  const prazoEncerrado = prazoCancelamentoEncerrado(r.data, r.horaInicio);
                   const rotulo = `${r.nome}, ${dataBr(r.data)} às ${r.horaInicio}`;
                   return (
                     <tr key={r.id}>
@@ -281,7 +283,11 @@ function Disponiveis() {
                         )}
                       </td>
                       <td data-rotulo="Ação">
-                        {r.inscrito ? (
+                        {r.inscrito && prazoEncerrado ? (
+                          <span className="descricao">
+                            Prazo de cancelamento encerrado (até 2 horas antes do início). Veja em <Link href="/inscricoes">Minhas inscrições</Link>.
+                          </span>
+                        ) : r.inscrito ? (
                           <button id={foco(r.id)} type="button" className="perigo" aria-label={`Cancelar inscrição em ${rotulo}`} disabled={enviando === r.id} onClick={() => setCancelando(r)}>
                             Cancelar inscrição
                           </button>

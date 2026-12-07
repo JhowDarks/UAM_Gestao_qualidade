@@ -25,3 +25,18 @@ export function prazoBr(local: string) {
 export function instanteBr(iso: string) {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(iso)).replace(",", "");
 }
+
+/** Verdadeiro se faltam 2h ou menos para o início (horário de São Paulo). Só antecipa: quem decide é o servidor. */
+export function prazoCancelamentoEncerrado(data: string, horaInicio: string) {
+  const [a, m, d] = data.split("-").map(Number);
+  const [h, min] = horaInicio.split(":").map(Number);
+  // Compara como "relógio de parede" de SP, em UTC fictício, para não depender do fuso do navegador.
+  const parede = (x: Date) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+        .formatToParts(x).map((t) => [t.type, Number(t.value)]),
+    );
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  };
+  return Date.UTC(a, m - 1, d, h, min) - parede(new Date()) <= 2 * 3600 * 1000;
+}
