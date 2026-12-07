@@ -48,6 +48,14 @@ public sealed class UsuarioRepository(AppDbContext db) : IUsuarioRepository
     public Task<bool> EhProfessorAtivoAsync(int id) =>
         db.Usuarios.AnyAsync(u => u.Id == id && u.Perfil == Perfil.PROFESSOR && u.Status == StatusUsuario.ATIVO);
 
+    public Task<bool> PodeInscreverAsync(int id) =>
+        db.Usuarios.AnyAsync(u => u.Id == id && u.Status == StatusUsuario.ATIVO
+            && (u.Perfil == Perfil.ALUNO || u.Perfil == Perfil.PROFESSOR));
+
+    public Task<List<Usuario>> ListarProfessoresAtivosAsync() =>
+        db.Usuarios.AsNoTracking().Where(u => u.Perfil == Perfil.PROFESSOR && u.Status == StatusUsuario.ATIVO)
+            .OrderBy(u => u.Nome).ThenBy(u => u.Id).ToListAsync();
+
     public void Adicionar(Usuario usuario) => db.Usuarios.Add(usuario);
 
     public Task TravarEdicaoAsync() =>

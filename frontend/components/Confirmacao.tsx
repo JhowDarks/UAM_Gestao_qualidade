@@ -9,6 +9,8 @@ export function Confirmacao({
   aoConfirmar,
   cancelar,
   foco,
+  leve,
+  voltar = "Voltar",
   children,
 }: {
   titulo: string;
@@ -17,6 +19,9 @@ export function Confirmacao({
   cancelar: () => void;
   /** id do botão que abriu o diálogo: recebe o foco de volta. */
   foco: string;
+  /** Ação sem perda (ex.: inscrever-se): o botão de confirmar não usa o estilo de perigo. */
+  leve?: boolean;
+  voltar?: string;
   children: React.ReactNode;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -56,9 +61,9 @@ export function Confirmacao({
       {children}
       <div className="acoes">
         <button type="button" className="secundario" autoFocus onClick={cancelar}>
-          Voltar
+          {voltar}
         </button>
-        <button type="button" className="perigo" onClick={aoConfirmar}>
+        <button type="button" className={leve ? undefined : "perigo"} onClick={aoConfirmar}>
           {confirmar}
         </button>
       </div>

@@ -22,6 +22,52 @@ namespace Uam.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Uam.Api.Domain.Inscricao", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CanceladaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelada_em");
+
+                    b.Property<DateTime>("InscritoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("inscrito_em");
+
+                    b.Property<int>("ReservaId")
+                        .HasColumnType("integer")
+                        .HasColumnName("reserva_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReservaId", "UsuarioId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_inscricao_ativa")
+                        .HasFilter("status = 'ATIVA'");
+
+                    b.HasIndex("UsuarioId", "Status");
+
+                    b.ToTable("inscricao", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inscricao_status", "status IN ('ATIVA','CANCELADA')");
+                        });
+                });
+
             modelBuilder.Entity("Uam.Api.Domain.Reserva", b =>
                 {
                     b.Property<int>("Id")
@@ -365,6 +411,25 @@ namespace Uam.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_usuario_status", "status IN ('ATIVO','INATIVO','EXCLUIDO')");
                         });
+                });
+
+            modelBuilder.Entity("Uam.Api.Domain.Inscricao", b =>
+                {
+                    b.HasOne("Uam.Api.Domain.Reserva", "Reserva")
+                        .WithMany()
+                        .HasForeignKey("ReservaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Uam.Api.Domain.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Reserva");
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("Uam.Api.Domain.Reserva", b =>
