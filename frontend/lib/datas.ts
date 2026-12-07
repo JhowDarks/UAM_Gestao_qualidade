@@ -13,3 +13,15 @@ export function semAntecedencia(data: string, horaInicio: string) {
   const segundos = (hora: string) => hora.split(":").reduce((total, parte, i) => total + Number(parte) * [3600, 60, 1][i], 0);
   return segundos(horaInicio) < segundos(agora) + 6 * 3600;
 }
+
+/** "2026-12-10T12:00:00" (hora local, sem fuso) -> "10/12 às 12:00". */
+export function prazoBr(local: string) {
+  const [data, hora = ""] = local.split("T");
+  const [, mes, dia] = data.split("-");
+  return `${dia}/${mes} às ${hora.slice(0, 5)}`;
+}
+
+/** Instante UTC da API -> "dd/MM/yyyy HH:mm" no fuso de São Paulo. */
+export function instanteBr(iso: string) {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(iso)).replace(",", "");
+}
