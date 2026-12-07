@@ -10,8 +10,8 @@ namespace Uam.Api.Services;
 
 /// <summary>RF06–RF10, RF18 e RF32: salas.</summary>
 public sealed class SalaService(
-    ISalaRepository salas, IReservaRepository reservas, IInscricaoRepository inscricoes, IUnidadeDeTrabalho unidade,
-    Relogio relogio) : ISalaService
+    ISalaRepository salas, IReservaRepository reservas, IInscricaoRepository inscricoes,
+    INotificacaoRepository notificacoes, IUnidadeDeTrabalho unidade, Relogio relogio) : ISalaService
 {
     /// <summary>Quem não é administrador vê somente salas ativas; o filtro <c>ativa</c> é ignorado.</summary>
     public async Task<List<SalaResponse>> ListarAsync(string? nome, int? tipoSalaId, int? capacidadeMinima, bool? ativa, bool admin) =>
@@ -53,7 +53,11 @@ public sealed class SalaService(
         if (!await salas.ExisteAsync(id))
             return NaoEncontrada;
 
-        return new DesativacaoResponse(await reservas.ContarFuturasDaSalaAsync(id, relogio.AgoraLocal));
+        var agora = relogio.AgoraLocal;
+        return new DesativacaoResponse(
+            await reservas.ContarFuturasDaSalaAsync(id, agora),
+            await inscricoes.ContarAtivasDeReservasFuturasDaSalaAsync(id, agora),
+            await reservas.ContarProfessoresDeFuturasDaSalaAsync(id, agora));
     }
 
     public async Task<Resultado<SalaResponse>> CadastrarAsync(SalaRequest request)
@@ -102,16 +106,29 @@ public sealed class SalaService(
     /// RF08. Na mesma transação, cancela as reservas futuras da sala (a em andamento e as passadas ficam).
     /// O UPDATE da sala trava a linha, então nenhuma reserva nasce nela enquanto isso.
     /// </summary>
-    public async Task<Resultado<SalaDesativadaResponse>> DesativarAsync(int id)
+    public async Task<Resultado<SalaDesativadaResponse>> DesativarAsync(int id, string? motivo = null)
     {
+        if (Avisos.ValidarMotivo(motivo, out var motivoLimpo) is { } invalido)
+            return invalido;
+
         await using var transacao = await unidade.IniciarTransacaoAsync(IsolationLevel.ReadCommitted);
         var canceladas = 0;
+        var inscricoesCanceladas = 0;
         if (await DefinirSituacao(id, ativa: false))
         {
             // Lido depois da trava: o pedido pode ter esperado outra transação.
-            canceladas = await reservas.CancelarFuturasDaSalaAsync(id, relogio.AgoraLocal, relogio.AgoraUtc);
+            var agoraUtc = relogio.AgoraUtc;
+            var reservasCanceladas = await reservas.CancelarFuturasDaSalaAsync(id, relogio.AgoraLocal, agoraUtc);
             // Depois das reservas: pega também a inscrição gravada enquanto o cancelamento esperava a trava.
-            await inscricoes.CancelarAtivasDeReservasCanceladasDaSalaAsync(id, relogio.AgoraUtc);
+            var inscricoesDaSala = await inscricoes.CancelarAtivasDeReservasCanceladasDaSalaAsync(id, agoraUtc);
+            canceladas = reservasCanceladas.Count;
+            inscricoesCanceladas = inscricoesDaSala.Count;
+
+            await notificacoes.RemoverLembretesPendentesAsync(inscricoesDaSala.Select(c => c.InscricaoId).ToList());
+            foreach (var aviso in Avisos.CancelamentoAosInscritos(inscricoesDaSala, motivoLimpo, agoraUtc)
+                         .Concat(Avisos.CancelamentoAosProfessores(reservasCanceladas, motivoLimpo, agoraUtc)))
+                notificacoes.Adicionar(aviso);
+            await unidade.SalvarAsync();
         }
         await transacao.CommitAsync();
 
@@ -119,7 +136,7 @@ public sealed class SalaService(
         return sala is null
             ? NaoEncontrada
             : new SalaDesativadaResponse(sala.Id, sala.Nome, sala.TipoSalaId, sala.TipoSala.Nome, sala.Capacidade,
-                sala.Localizacao, sala.Ativa, sala.CriadoEm, sala.AtualizadoEm, canceladas);
+                sala.Localizacao, sala.Ativa, sala.CriadoEm, sala.AtualizadoEm, canceladas, inscricoesCanceladas);
     }
 
     /// <summary>Reativar não restaura as reservas canceladas.</summary>

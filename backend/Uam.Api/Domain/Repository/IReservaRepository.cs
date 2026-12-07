@@ -13,8 +13,10 @@ public interface IReservaRepository
     Task<List<ReservaImpeditiva>> ListarAcimaDaCapacidadeAsync(int salaId, int capacidade, DateTime agoraLocal);
     Task<int> ContarFuturasDaSalaAsync(int salaId, DateTime agoraLocal);
     Task<int> ContarFuturasDoProfessorAsync(int professorId, DateTime agoraLocal);
-    Task<int> CancelarFuturasDaSalaAsync(int salaId, DateTime agoraLocal, DateTime agoraUtc);
-    Task<int> CancelarFuturasDoProfessorAsync(int professorId, DateTime agoraLocal, DateTime agoraUtc);
+    Task<List<ReservaCancelada>> CancelarFuturasDaSalaAsync(int salaId, DateTime agoraLocal, DateTime agoraUtc);
+    Task<List<ReservaCancelada>> CancelarFuturasDoProfessorAsync(int professorId, DateTime agoraLocal, DateTime agoraUtc);
+    /// <summary>Professores distintos das reservas futuras da sala (também avisados na desativação).</summary>
+    Task<int> ContarProfessoresDeFuturasDaSalaAsync(int salaId, DateTime agoraLocal);
     Task<bool> ExisteTipoAtividadeAsync(int? id);
     Task<List<TipoAtividadeResponse>> ListarTiposAtividadeAsync();
     void Adicionar(Reserva reserva);
