@@ -163,29 +163,48 @@ public sealed class UsuarioService(
         return resposta;
     }
 
-    /// <summary>RF27: aluno ou professor, confirmando com a senha atual.</summary>
+    /// <summary>
+    /// RF27: aluno ou professor, confirmando com a senha atual. A senha é conferida (PBKDF2, lento) antes da
+    /// transação, para que tentativas erradas não segurem a trava de edição nem enfileirem as demais operações.
+    /// </summary>
     public async Task<Resultado<ExclusaoResponse>> ExcluirPropriaContaAsync(int id, string senha)
     {
+        var lido = await usuarios.ObterSemRastreioAsync(id);
+        if (ImpedimentoDaPropriaExclusao(lido) is { } antes)
+            return antes;
+        if (!SenhaConfere(lido!, senha))
+            return SenhaIncorreta;
+
         await using var transacao = await unidade.IniciarTransacaoAsync();
         await usuarios.TravarEdicaoAsync();
 
-        // Lido depois da trava: a conta pode ter mudado enquanto o pedido esperava.
+        // Lido de novo depois da trava: a conta pode ter mudado enquanto o pedido esperava.
         var usuario = await usuarios.ObterRastreadoAsync(id);
+        if (ImpedimentoDaPropriaExclusao(usuario) is { } depois)
+            return depois;
+        if (usuario!.SenhaHash != lido!.SenhaHash && !SenhaConfere(usuario, senha))
+            return SenhaIncorreta;
+
+        var resposta = await MarcarExcluidoAsync(usuario);
+        await transacao.CommitAsync();
+        return resposta;
+    }
+
+    private static Erro? ImpedimentoDaPropriaExclusao(Usuario? usuario)
+    {
         if (usuario is null)
             return NaoEncontrado;
         if (usuario.Status == StatusUsuario.EXCLUIDO)
             return JaExcluida;
         if (!usuario.PodeAcessar)
             return Erro.Proibido("Sua conta não está mais ativa.");
-        if (usuario.Perfil == Perfil.ADMIN)
-            return Erro.Proibido("Administradores não podem excluir a própria conta. Peça a outro administrador.");
-        if (hasher.VerifyHashedPassword(usuario, usuario.SenhaHash, senha) == PasswordVerificationResult.Failed)
-            return Erro.Invalido("Senha atual incorreta.");
-
-        var resposta = await MarcarExcluidoAsync(usuario);
-        await transacao.CommitAsync();
-        return resposta;
+        return usuario.Perfil == Perfil.ADMIN
+            ? Erro.Proibido("Administradores não podem excluir a própria conta. Peça a outro administrador.")
+            : null;
     }
+
+    private bool SenhaConfere(Usuario usuario, string senha) =>
+        hasher.VerifyHashedPassword(usuario, usuario.SenhaHash, senha) != PasswordVerificationResult.Failed;
 
     /// <summary>
     /// Exclusão só pela flag (nada é apagado nem anonimizado), com a mesma cascata e a mesma ordem de travas
@@ -241,6 +260,7 @@ public sealed class UsuarioService(
     // Precisão do timestamp no PostgreSQL.
     private static long Microssegundos(DateTime data) => data.ToUniversalTime().Ticks / TimeSpan.TicksPerMicrosecond;
 
+    private static readonly Erro SenhaIncorreta = Erro.Invalido("Senha atual incorreta.");
     private static readonly Erro NaoEncontrado = Erro.NaoEncontrado("Usuário não encontrado.");
     private static readonly Erro EmailEmUso = Erro.Conflito("E-mail já cadastrado.");
     private static readonly Erro NaoEhMaisAdmin = Erro.Proibido("Você não é mais um administrador ativo.");

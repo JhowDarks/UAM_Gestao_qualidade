@@ -63,6 +63,123 @@ public class ContaTests : IClassFixture<ApiFactory>
 
     private Task<Usuario> NoBanco(int id) => api.NoBanco(db => db.Usuarios.AsNoTracking().SingleAsync(u => u.Id == id));
 
+    private const string NaoEhMaisAdmin = "Você não é mais um administrador ativo.";
+    private const int ChaveEdicao = 0x55414D01;
+
+    /// <summary>Segura a trava de edição de usuários em outra conexão enquanto a ação roda.</summary>
+    private Task ComEdicaoTravada(Func<Task> acao) => api.NoBanco(async db =>
+    {
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({(long)ChaveEdicao})");
+        await acao();
+        await transacao.CommitAsync();
+    });
+
+    /// <summary>Espera até haver exatamente essa quantidade de pedidos parados na trava de edição.</summary>
+    private async Task NaFila(int quantidade)
+    {
+        for (var tentativa = 0; tentativa < 200; tentativa++)
+        {
+            var parados = await api.NoBanco(db => db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM pg_locks
+                WHERE locktype = 'advisory' AND NOT granted AND objid = {ChaveEdicao}
+                  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                """).SingleAsync());
+            if (parados == quantidade)
+                return;
+            await Task.Delay(50);
+        }
+        Assert.Fail($"Esperava {quantidade} pedido(s) na fila da trava de edição.");
+    }
+
+    [Fact]
+    public async Task Senha_errada_responde_sem_esperar_a_trava_de_edicao()
+    {
+        var (usuario, cliente) = await Pessoa();
+
+        await ComEdicaoTravada(async () =>
+        {
+            var resposta = await ExcluirPropria(cliente, "errada-123").WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        });
+
+        Assert.Equal(StatusUsuario.ATIVO, (await NoBanco(usuario.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Senha_trocada_enquanto_a_exclusao_esperava_e_conferida_de_novo()
+    {
+        var (usuario, cliente) = await Pessoa();
+        var (outro, _) = await Pessoa();
+        await (await api.Admin()).PutAsJsonAsync($"/api/usuarios/{outro.Id}/senha", new { novaSenha = Nova });
+        var outroHash = (await NoBanco(outro.Id)).SenhaHash;
+
+        Task<HttpResponseMessage> pedido = null!;
+        await ComEdicaoTravada(async () =>
+        {
+            pedido = ExcluirPropria(cliente);
+            await NaFila(1);
+            await api.NoBanco(db => db.Usuarios.Where(u => u.Id == usuario.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.SenhaHash, outroHash)));
+        });
+        var resposta = await pedido;
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        Assert.Contains("Senha atual incorreta.", await resposta.Content.ReadAsStringAsync());
+        Assert.Equal(StatusUsuario.ATIVO, (await NoBanco(usuario.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Admin_desativado_enquanto_esperava_nao_define_a_senha()
+    {
+        var (admin, cliente) = await OutroAdmin();
+        var usuario = await api.Aprovado();
+        var hash = (await NoBanco(usuario.Id)).SenhaHash;
+
+        Task<HttpResponseMessage> pedido = null!;
+        await ComEdicaoTravada(async () =>
+        {
+            pedido = cliente.PutAsJsonAsync($"/api/usuarios/{usuario.Id}/senha", new { novaSenha = Nova });
+            await NaFila(1);
+            await api.NoBanco(db => db.Usuarios.Where(u => u.Id == admin.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Status, StatusUsuario.INATIVO)));
+        });
+        var resposta = await pedido;
+
+        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
+        Assert.Contains(NaoEhMaisAdmin, await resposta.Content.ReadAsStringAsync());
+        Assert.Equal(hash, (await NoBanco(usuario.Id)).SenhaHash);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Aprovacao_e_exclusao_simultaneas_seguem_a_ordem_da_trava(bool exclusaoPrimeiro)
+    {
+        var pendente = await api.Registrar();
+        var solicitacao = await api.SolicitacaoDe(pendente.Id);
+        var admin = await api.Admin();
+        Task<HttpResponseMessage> Excluir() => admin.DeleteAsync($"/api/usuarios/{pendente.Id}");
+        Task<HttpResponseMessage> Aprovar() => admin.PostAsJsonAsync($"/api/solicitacoes/{solicitacao}/aprovar", new { });
+
+        Task<HttpResponseMessage> primeiro = null!, segundo = null!;
+        await ComEdicaoTravada(async () =>
+        {
+            primeiro = exclusaoPrimeiro ? Excluir() : Aprovar();
+            await NaFila(1);
+            segundo = exclusaoPrimeiro ? Aprovar() : Excluir();
+            await NaFila(2);
+        });
+        var exclusao = await (exclusaoPrimeiro ? primeiro : segundo);
+        var aprovacao = await (exclusaoPrimeiro ? segundo : primeiro);
+
+        Assert.Equal(HttpStatusCode.OK, exclusao.StatusCode);
+        Assert.Equal(exclusaoPrimeiro ? HttpStatusCode.Conflict : HttpStatusCode.NoContent, aprovacao.StatusCode);
+        var depois = await NoBanco(pendente.Id);
+        Assert.Equal(StatusUsuario.EXCLUIDO, depois.Status);
+        Assert.Equal(exclusaoPrimeiro ? Perfil.PENDENTE : Perfil.ALUNO, depois.Perfil);
+    }
+
     [Fact]
     public async Task Pedido_de_senha_responde_sempre_igual_e_nao_duplica()
     {
@@ -241,12 +358,19 @@ public class ContaTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, propria.StatusCode);
         Assert.Contains("própria conta", await propria.Content.ReadAsStringAsync());
 
-        var respostas = await Task.WhenAll(
-            clienteA.DeleteAsync($"/api/usuarios/{b.Id}"), clienteB.DeleteAsync($"/api/usuarios/{a.Id}"));
+        // Os dois passam pela autenticação e ficam na fila da trava; só então ela é solta.
+        Task<HttpResponseMessage> primeiro = null!, segundo = null!;
+        await ComEdicaoTravada(async () =>
+        {
+            primeiro = clienteA.DeleteAsync($"/api/usuarios/{b.Id}");
+            segundo = clienteB.DeleteAsync($"/api/usuarios/{a.Id}");
+            await NaFila(2);
+        });
+        var respostas = await Task.WhenAll(primeiro, segundo);
 
-        // O segundo já não é administrador: 403 se esperava a trava, 401 se o token foi validado depois.
         Assert.Single(respostas, r => r.StatusCode == HttpStatusCode.OK);
-        Assert.Single(respostas, r => r.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized);
+        var recusada = Assert.Single(respostas, r => r.StatusCode == HttpStatusCode.Forbidden);
+        Assert.Contains(NaoEhMaisAdmin, await recusada.Content.ReadAsStringAsync());
         Assert.Equal(1, await api.NoBanco(db => db.Usuarios.CountAsync(
             u => (u.Id == a.Id || u.Id == b.Id) && u.Status == StatusUsuario.ATIVO)));
     }
