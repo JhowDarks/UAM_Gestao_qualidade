@@ -2,6 +2,12 @@
 
 Projeto para a aula de Gestão de Qualidade da Anhembi Morumbi.
 
+## Alunos
+
+Yan Eduardo Lima Nogueira 125111363066
+Rafaella Santos Queiroz 12526158846
+Gustavo Cruz De Brito 12526118592
+
 ## Sobre o projeto
 
 Sistema de **reservas de salas** para uma instituição de ensino. Professores reservam salas para atividades (aulas, workshops, monitorias) e alunos e professores se inscrevem nessas atividades. O sistema evita conflitos de horário e mantém os participantes informados por notificações.
