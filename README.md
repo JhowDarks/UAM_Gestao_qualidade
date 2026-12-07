@@ -46,6 +46,7 @@ MVC em camadas: **Controller → Serviço → Repositório → banco**.
 
 - [Histórias de usuário](Documentação/user_stories.md): os 34 requisitos funcionais (RF01 a RF34).
 - [Modelo entidade-relacionamento](Documentação/modelo_er.md): diagrama, entidades, cardinalidades e regras de integridade.
+- [Infraestrutura e CI/CD](Documentação/infraestrutura.md): fluxo de integração contínua, deploy nos ambientes, health check e backups.
 
 ## Como rodar
 
