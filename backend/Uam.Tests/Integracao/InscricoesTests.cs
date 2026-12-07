@@ -361,6 +361,19 @@ public class InscricoesTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Participantes_para_aluno_traz_a_mensagem_do_contrato()
+    {
+        var (_, professor) = await Pessoa("PROFESSOR");
+        var (_, aluno) = await Pessoa("ALUNO");
+        var reserva = await NovaReserva(professor, limite: 2);
+
+        var resposta = await aluno.GetAsync($"/api/reservas/{reserva.Id}/participantes");
+
+        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
+        Assert.Contains("Você só pode ver os participantes das suas reservas.", await resposta.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Lista_leve_de_professores_para_qualquer_usuario_logado()
     {
         var (prof, _) = await Pessoa("PROFESSOR");

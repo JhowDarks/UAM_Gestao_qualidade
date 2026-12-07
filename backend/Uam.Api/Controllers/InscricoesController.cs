@@ -48,9 +48,8 @@ public class InscricoesController(IInscricaoService inscricoes) : ApiControllerB
         [FromQuery] DateOnly? de, [FromQuery] DateOnly? ate, [FromQuery] StatusInscricao? status) =>
         Resposta(await inscricoes.MinhasAsync(User.UsuarioId(), de, ate, status));
 
-    /// <summary>RF25.</summary>
+    /// <summary>RF25. Quem pode ver (professor dono ou administrador) é decidido no serviço, para o 403 trazer a mensagem.</summary>
     [HttpGet("api/reservas/{reservaId:int}/participantes")]
-    [Authorize(Roles = $"{Perfis.Professor},{Perfis.Admin}")]
     public async Task<ActionResult<ParticipantesResponse>> Participantes(int reservaId) =>
         Resposta(await inscricoes.ParticipantesAsync(reservaId, User.UsuarioId(), User.IsInRole(Perfis.Admin)));
 }
