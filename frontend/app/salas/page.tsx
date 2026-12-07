@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Confirmacao } from "@/components/Confirmacao";
+import { AvisoInscritos, Confirmacao } from "@/components/Confirmacao";
 import { Carregando, Selo } from "@/components/Estados";
 import { RequerLogin, useSessao } from "@/components/Sessao";
-import { api, ApiError, mensagemDe, type Sala, type TipoSala } from "@/lib/api";
+import { api, ApiError, mensagemDe, type Desativacao, type Sala, type TipoSala } from "@/lib/api";
 
 export default function Pagina() {
   return (
@@ -43,7 +43,8 @@ function Salas() {
   const [sucesso, setSucesso] = useState("");
   const [alterando, setAlterando] = useState<number | null>(null);
   const [versao, setVersao] = useState(0); // incrementar recarrega a lista com o filtro atual
-  const [desativacao, setDesativacao] = useState<{ sala: Sala; reservas: number } | null>(null);
+  const [desativacao, setDesativacao] = useState<{ sala: Sala; contagem: Desativacao } | null>(null);
+  const [motivo, setMotivo] = useState("");
   const [capacidadeIncompleta, setCapacidadeIncompleta] = useState(false); // ex.: "1e" ou "-"
   const [limpezas, setLimpezas] = useState(0); // recria o campo numérico, que guarda texto inválido
   const focoPendente = useRef<string | null>(null); // aplicado quando a lista recarregada chega
@@ -119,24 +120,30 @@ function Salas() {
     setSucesso("");
     setAlterando(sala.id);
     try {
-      const { reservasFuturas } = await api<{ reservasFuturas: number }>(`/salas/${sala.id}/desativacao`);
-      setDesativacao({ sala, reservas: reservasFuturas });
+      const contagem = await api<Desativacao>(`/salas/${sala.id}/desativacao`);
+      setMotivo("");
+      setDesativacao({ sala, contagem });
     } catch (e) {
       setErro(mensagemDe(e));
     }
     setAlterando(null);
   }
 
-  async function alternar(sala: Sala) {
+  async function alternar(sala: Sala, motivoAdmin = "") {
     setErro("");
     setSucesso("");
     setAlterando(sala.id);
     try {
-      const resposta = await api<{ reservasCanceladas?: number }>(`/salas/${sala.id}/${sala.ativa ? "desativar" : "reativar"}`, { method: "POST" });
+      const resposta = await api<{ reservasCanceladas?: number; inscricoesCanceladas?: number }>(`/salas/${sala.id}/${sala.ativa ? "desativar" : "reativar"}`, {
+        method: "POST",
+        body: sala.ativa && motivoAdmin ? { motivo: motivoAdmin } : undefined,
+      });
       const canceladas = resposta?.reservasCanceladas ?? 0;
+      const inscricoes = resposta?.inscricoesCanceladas ?? 0;
       setSucesso(
         `${nomeDaSala(sala.nome)} ${sala.ativa ? "desativada" : "reativada"}.` +
-          (canceladas ? ` ${canceladas === 1 ? "1 reserva futura cancelada" : `${canceladas} reservas futuras canceladas`}.` : ""),
+          (canceladas ? ` ${canceladas === 1 ? "1 reserva futura cancelada" : `${canceladas} reservas futuras canceladas`}.` : "") +
+          (inscricoes ? ` ${inscricoes === 1 ? "1 inscrição cancelada" : `${inscricoes} inscrições canceladas`}.` : ""),
       );
       // O formulário aberto ficou com a versão antiga do registro.
       fecharDe(sala.id);
@@ -169,17 +176,23 @@ function Salas() {
           cancelar={() => setDesativacao(null)}
           aoConfirmar={() => {
             setDesativacao(null);
-            alternar(desativacao.sala);
+            alternar(desativacao.sala, motivo.trim());
           }}
         >
           <p>
-            {desativacao.reservas === 0
+            {desativacao.contagem.reservasFuturas === 0
               ? "Nenhuma reserva futura será cancelada."
-              : desativacao.reservas === 1
+              : desativacao.contagem.reservasFuturas === 1
                 ? "1 reserva futura será cancelada."
-                : `${desativacao.reservas} reservas futuras serão canceladas.`}{" "}
+                : `${desativacao.contagem.reservasFuturas} reservas futuras serão canceladas.`}{" "}
             Reservas em andamento e passadas permanecem. Reativar a sala não restaura as canceladas.
           </p>
+          <AvisoInscritos inscritos={desativacao.contagem.inscritosAtivos ?? 0} professores={desativacao.contagem.professoresAvisados ?? 0} />
+          <label>
+            Motivo (opcional)
+            <textarea rows={3} maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+            <span className="dica">Aparece nos avisos enviados. Até 200 caracteres.</span>
+          </label>
         </Confirmacao>
       )}
 
