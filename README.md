@@ -32,6 +32,16 @@ Todo usuário se cadastra informando o perfil desejado (aluno ou professor). O a
 - Um usuário não pode se inscrever em duas reservas com horários conflitantes.
 - Salas desativadas não recebem novas reservas.
 
+## Arquitetura (backend)
+
+MVC em camadas: **Controller → Serviço → Repositório → banco**.
+
+- `Controllers/`: recebem a requisição, validam o formato, chamam o serviço e devolvem o HTTP. Não conhecem `AppDbContext`, EF Core nem Npgsql (um teste de arquitetura garante isso).
+- `Domain/Service/` e `Domain/Repository/`: as interfaces (contratos) dos serviços e dos repositórios, um arquivo por interface. Controllers e serviços dependem só delas.
+- `Services/`: regras de negócio e transações. Devolvem `Resultado<T>`/`Erro`, que o controller traduz em 400/401/403/404/409.
+- `Repositories/`: única camada que acessa o banco (LINQ/EF, travas consultivas, concorrência, restrições).
+- Model: `Domain/` (entidades) e `Contracts/` (DTOs). View: o frontend Next.js.
+
 ## Documentação
 
 - [Histórias de usuário](Documentação/user_stories.md): os 34 requisitos funcionais (RF01 a RF34).
