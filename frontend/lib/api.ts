@@ -145,6 +145,33 @@ export interface Participantes {
   participantes: Participante[];
 }
 
+export type TipoNotificacao = "CANCELAMENTO_RESERVA" | "CONFIRMACAO_INSCRICAO" | "LEMBRETE_24H" | "LEMBRETE_1H" | "ALTERACAO_RESERVA";
+
+export interface Notificacao {
+  id: number;
+  tipo: TipoNotificacao;
+  mensagem: string;
+  enviadaEm: string; // UTC
+  lida: boolean;
+  lidaEm: string | null;
+  reservaId: number | null;
+  inscricaoId: number | null;
+}
+
+export interface PaginaNotificacoes {
+  itens: Notificacao[];
+  total: number;
+  pagina: number;
+  tamanho: number;
+}
+
+/** Contagens mostradas antes de desativar sala ou inativar/mudar o perfil de professor. */
+export interface Desativacao {
+  reservasFuturas: number;
+  inscritosAtivos: number;
+  professoresAvisados: number;
+}
+
 const CHAVE_TOKEN = "uam.token";
 
 export const lerToken = () => localStorage.getItem(CHAVE_TOKEN);

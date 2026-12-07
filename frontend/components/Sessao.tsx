@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Carregando } from "@/components/Estados";
+import { Sino } from "@/components/Notificacoes";
 import { api, apagarToken, lerToken, mensagemDe, salvarToken, SESSAO_ENCERRADA, type Perfil, type Usuario } from "@/lib/api";
 
 interface Sessao {
@@ -96,6 +97,7 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
           <span className="espaco" />
           {usuario ? (
             <>
+              <Sino />
               <span className="quem">
                 {usuario.nome} ({usuario.perfil})
               </span>
