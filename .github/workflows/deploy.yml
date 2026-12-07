@@ -1,0 +1,81 @@
+name: Deploy
+
+on:
+  push:
+    branches: [develop, homolog]
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Ambiente
+        type: choice
+        options: [dev, homolog, prod]
+        required: true
+      etiqueta:
+        description: Etiqueta da imagem (sha7 ou vX.Y.Z). Em prod com "origem", é a versão nova (vX.Y.Z).
+        type: string
+        required: true
+      origem:
+        description: Só para promover à produção. sha7 do commit que está na homologação. Vazio = reimplantar a etiqueta (rollback).
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, uam-server]
+    # Um deploy por ambiente por vez; nunca cancela um em andamento.
+    concurrency:
+      group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.ambiente || (github.ref_name == 'develop' && 'dev') || github.ref_name }}
+      cancel-in-progress: false
+    environment: ${{ github.event_name == 'workflow_dispatch' && (inputs.ambiente == 'prod' && 'production' || inputs.ambiente) || (github.ref_name == 'develop' && 'dev') || github.ref_name }}
+    env:
+      EVENTO: ${{ github.event_name }}
+      REF_NOME: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+      WORKSPACE: ${{ github.workspace }}
+      IN_AMBIENTE: ${{ inputs.ambiente }}
+      IN_ETIQUETA: ${{ inputs.etiqueta }}
+      IN_ORIGEM: ${{ inputs.origem }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+
+      - name: Validar entradas
+        run: |
+          set -euo pipefail
+          re='^[A-Za-z0-9._-]+$'
+          for v in "$REF_NOME" "$IN_ETIQUETA" "$IN_AMBIENTE" "$IN_ORIGEM"; do
+            if [ -n "$v" ] && ! [[ "$v" =~ $re ]]; then
+              echo "Valor inválido: $v" >&2
+              exit 1
+            fi
+          done
+          case "$IN_AMBIENTE" in ''|dev|homolog|prod) ;; *) echo "Ambiente inválido" >&2; exit 1 ;; esac
+          [[ -z "$IN_ORIGEM" || "$IN_ORIGEM" =~ ^[0-9a-f]{7}$ ]] || { echo "Origem deve ser um sha de 7 caracteres" >&2; exit 1; }
+          [[ -z "$IN_ORIGEM" || "$IN_AMBIENTE" = prod ]] || { echo "Origem só vale para prod" >&2; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "SHA inválido" >&2; exit 1; }
+
+      - name: Deploy
+        run: |
+          set -euo pipefail
+          bin=/mnt/hd/uam/bin
+          sha7="${SHA::7}"
+          if [ "$EVENTO" = workflow_dispatch ]; then
+            if [ -n "$IN_ORIGEM" ]; then
+              # Promoção: re-etiqueta a imagem que já passou pela homologação (não recompila).
+              "$bin/promote.sh" "$IN_ORIGEM" "$IN_ETIQUETA"
+            fi
+            "$bin/deploy.sh" "$IN_AMBIENTE" "$IN_ETIQUETA"
+          elif [ "$REF_NOME" = develop ]; then
+            "$bin/build.sh" "$sha7" "$WORKSPACE"
+            "$bin/deploy.sh" dev "$sha7"
+          elif [ "$REF_NOME" = homolog ]; then
+            "$bin/build.sh" "$sha7" "$WORKSPACE"
+            "$bin/deploy.sh" homolog "$sha7"
+          else
+            echo "Ref não suportada: $REF_NOME" >&2
+            exit 1
+          fi
