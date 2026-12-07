@@ -1,0 +1,74 @@
+name: Deploy
+
+on:
+  push:
+    branches: [develop, homolog]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Ambiente
+        type: choice
+        options: [dev, homolog, prod]
+        required: true
+      etiqueta:
+        description: Etiqueta da imagem (sha7 ou vX.Y.Z), para rollback
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, uam-server]
+    # Um deploy por ambiente por vez; nunca cancela um em andamento.
+    concurrency:
+      group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.ambiente || (startsWith(github.ref, 'refs/tags/') && 'prod') || (github.ref_name == 'develop' && 'dev') || github.ref_name }}
+      cancel-in-progress: false
+    environment: ${{ github.event_name == 'workflow_dispatch' && (inputs.ambiente == 'prod' && 'production' || inputs.ambiente) || (startsWith(github.ref, 'refs/tags/') && 'production') || (github.ref_name == 'develop' && 'dev') || github.ref_name }}
+    env:
+      EVENTO: ${{ github.event_name }}
+      REF_TIPO: ${{ github.ref_type }}
+      REF_NOME: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+      WORKSPACE: ${{ github.workspace }}
+      IN_AMBIENTE: ${{ inputs.ambiente }}
+      IN_ETIQUETA: ${{ inputs.etiqueta }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+
+      - name: Validar entradas
+        run: |
+          set -euo pipefail
+          re='^[A-Za-z0-9._-]+$'
+          for v in "$REF_NOME" "$IN_ETIQUETA" "$IN_AMBIENTE"; do
+            if [ -n "$v" ] && ! [[ "$v" =~ $re ]]; then
+              echo "Valor inválido: $v" >&2
+              exit 1
+            fi
+          done
+          case "$IN_AMBIENTE" in ''|dev|homolog|prod) ;; *) echo "Ambiente inválido" >&2; exit 1 ;; esac
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "SHA inválido" >&2; exit 1; }
+
+      - name: Deploy
+        run: |
+          set -euo pipefail
+          bin=/mnt/hd/uam/bin
+          sha7="${SHA::7}"
+          if [ "$EVENTO" = workflow_dispatch ]; then
+            "$bin/deploy.sh" "$IN_AMBIENTE" "$IN_ETIQUETA"
+          elif [ "$REF_TIPO" = tag ]; then
+            "$bin/promote.sh" "$sha7" "$REF_NOME"
+            "$bin/deploy.sh" prod "$REF_NOME"
+          elif [ "$REF_NOME" = develop ]; then
+            "$bin/build.sh" "$sha7" "$WORKSPACE"
+            "$bin/deploy.sh" dev "$sha7"
+          elif [ "$REF_NOME" = homolog ]; then
+            "$bin/build.sh" "$sha7" "$WORKSPACE"
+            "$bin/deploy.sh" homolog "$sha7"
+          else
+            echo "Ref não suportada: $REF_NOME" >&2
+            exit 1
+          fi
