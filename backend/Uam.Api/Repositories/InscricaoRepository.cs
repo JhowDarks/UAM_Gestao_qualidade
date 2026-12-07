@@ -121,34 +121,55 @@ public sealed class InscricaoRepository(AppDbContext db) : IInscricaoRepository
     /// Trava as inscrições ativas da consulta em ordem de id e só então as cancela. O UPDATE em massa sozinho
     /// trava na ordem em que o plano varre a tabela; duas cascatas em ordens diferentes poderiam se travar.
     /// </summary>
-    private async Task<int> Cancelar(IQueryable<Inscricao> inscricoes, DateTime agoraUtc)
+    private async Task<List<InscricaoCancelada>> Cancelar(IQueryable<Inscricao> inscricoes, DateTime agoraUtc)
     {
-        var ids = await inscricoes.Where(i => i.Status == StatusInscricao.ATIVA)
+        var candidatas = await inscricoes.Where(i => i.Status == StatusInscricao.ATIVA)
             .Select(i => i.Id).OrderBy(id => id).ToArrayAsync();
-        if (ids.Length == 0)
-            return 0;
+        if (candidatas.Length == 0)
+            return [];
 
-        await db.Database.ExecuteSqlAsync($"SELECT id FROM inscricao WHERE id = ANY({ids}) ORDER BY id FOR UPDATE");
-        return await db.Inscricoes.Where(i => ids.Contains(i.Id) && i.Status == StatusInscricao.ATIVA)
+        // O WHERE é reavaliado depois da espera: só voltam as que continuam ativas (quem se desinscreveu nesse meio
+        // tempo não é cancelado de novo nem avisado).
+        var ids = await db.Database.SqlQuery<int>($"""
+            SELECT id AS "Value" FROM inscricao WHERE id = ANY({candidatas}) AND status = 'ATIVA' ORDER BY id FOR UPDATE
+            """).ToArrayAsync();
+        if (ids.Length == 0)
+            return [];
+
+        var canceladas = await db.Inscricoes.AsNoTracking().Where(i => ids.Contains(i.Id))
+            .OrderBy(i => i.Id)
+            .Select(i => new InscricaoCancelada(
+                i.Id, i.UsuarioId, i.ReservaId, i.Reserva.Nome, i.Reserva.Data, i.Reserva.HoraInicio, i.Reserva.Sala.Nome))
+            .ToListAsync();
+        await db.Inscricoes.Where(i => ids.Contains(i.Id) && i.Status == StatusInscricao.ATIVA)
             .ExecuteUpdateAsync(u => u
                 .SetProperty(i => i.Status, StatusInscricao.CANCELADA)
                 .SetProperty(i => i.CanceladaEm, agoraUtc));
+        return canceladas;
     }
 
-    public Task<int> CancelarAtivasDaReservaAsync(int reservaId, DateTime agoraUtc) =>
+    public Task<List<InscricaoCancelada>> CancelarAtivasDaReservaAsync(int reservaId, DateTime agoraUtc) =>
         Cancelar(db.Inscricoes.Where(i => i.ReservaId == reservaId), agoraUtc);
 
-    public Task<int> CancelarAtivasDeReservasCanceladasDaSalaAsync(int salaId, DateTime agoraUtc) =>
+    public Task<List<InscricaoCancelada>> CancelarAtivasDeReservasCanceladasDaSalaAsync(int salaId, DateTime agoraUtc) =>
         Cancelar(db.Inscricoes.Where(i => i.Reserva.SalaId == salaId && i.Reserva.Status == StatusReserva.CANCELADA), agoraUtc);
 
-    public Task<int> CancelarAtivasDeReservasCanceladasDoProfessorAsync(int professorId, DateTime agoraUtc) =>
+    public Task<List<InscricaoCancelada>> CancelarAtivasDeReservasCanceladasDoProfessorAsync(int professorId, DateTime agoraUtc) =>
         Cancelar(db.Inscricoes.Where(i => i.Reserva.ProfessorId == professorId && i.Reserva.Status == StatusReserva.CANCELADA), agoraUtc);
 
-    public Task<int> CancelarFuturasDoUsuarioAsync(int usuarioId, DateTime agoraLocal, DateTime agoraUtc)
+    public Task<List<InscricaoCancelada>> CancelarFuturasDoUsuarioAsync(int usuarioId, DateTime agoraLocal, DateTime agoraUtc)
     {
         var hoje = DateOnly.FromDateTime(agoraLocal);
         var hora = TimeOnly.FromDateTime(agoraLocal);
         return Cancelar(db.Inscricoes.Where(i => i.UsuarioId == usuarioId
             && (i.Reserva.Data > hoje || (i.Reserva.Data == hoje && i.Reserva.HoraInicio > hora))), agoraUtc);
     }
+
+    public Task<int> ContarAtivasDeReservasFuturasDaSalaAsync(int salaId, DateTime agoraLocal) =>
+        db.Inscricoes.CountAsync(i => i.Status == StatusInscricao.ATIVA
+            && db.Reservas.Futuras(agoraLocal).Any(r => r.Id == i.ReservaId && r.SalaId == salaId));
+
+    public Task<int> ContarAtivasDeReservasFuturasDoProfessorAsync(int professorId, DateTime agoraLocal) =>
+        db.Inscricoes.CountAsync(i => i.Status == StatusInscricao.ATIVA
+            && db.Reservas.Futuras(agoraLocal).Any(r => r.Id == i.ReservaId && r.ProfessorId == professorId));
 }

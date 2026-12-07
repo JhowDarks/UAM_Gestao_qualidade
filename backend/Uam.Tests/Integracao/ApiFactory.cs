@@ -53,6 +53,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Admin:Email", AdminEmail);
         builder.UseSetting("Admin:Senha", AdminSenha);
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        // Os lembretes são processados à mão nos testes (INotificacaoService.ProcessarLembretesAsync).
+        builder.UseSetting("Notificacoes:ProcessadorAtivo", "false");
         builder.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(Tempo));
     }
 

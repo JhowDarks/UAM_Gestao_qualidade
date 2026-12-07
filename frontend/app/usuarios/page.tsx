@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Confirmacao } from "@/components/Confirmacao";
+import { AvisoInscritos, Confirmacao } from "@/components/Confirmacao";
 import { Carregando, Selo } from "@/components/Estados";
 import { SomenteAdmin, useSessao } from "@/components/Sessao";
-import { api, ApiError, mensagemDe, type Usuario } from "@/lib/api";
+import { api, ApiError, mensagemDe, type Desativacao, type Usuario } from "@/lib/api";
 
 export default function Pagina() {
   return (
@@ -128,9 +128,10 @@ function Usuarios() {
             });
           }}
           falhouFechado={setErro}
-          salvo={(canceladas) => {
+          salvo={(canceladas, inscricoes) => {
             setSucesso(
-              `Usuário atualizado.${canceladas ? ` ${canceladas === 1 ? "1 reserva futura cancelada" : `${canceladas} reservas futuras canceladas`}.` : ""}`,
+              `Usuário atualizado.${canceladas ? ` ${canceladas === 1 ? "1 reserva futura cancelada" : `${canceladas} reservas futuras canceladas`}.` : ""}` +
+                (inscricoes ? ` ${inscricoes === 1 ? "1 inscrição cancelada" : `${inscricoes} inscrições canceladas`}.` : ""),
             );
             // Fecha o formulário somente se ele ainda for o deste usuário.
             setEdicao((atual) => (atual?.id === edicao.id ? null : atual));
@@ -189,7 +190,7 @@ interface PropsEdicao {
   usuario: Usuario;
   aviso: string;
   fechar: () => void;
-  salvo: (reservasCanceladas: number) => void;
+  salvo: (reservasCanceladas: number, inscricoesCanceladas: number) => void;
   /** Falha do envio quando o formulário já foi fechado ou trocado. */
   falhouFechado: (mensagem: string) => void;
   recarregar: () => void;
@@ -202,7 +203,7 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
   const [erro, setErro] = useState(aviso);
   const proprio = eu?.id === usuario.id;
   const [enviando, setEnviando] = useState(false);
-  const [confirmando, setConfirmando] = useState<number | null>(null); // quantidade de reservas a cancelar
+  const [confirmando, setConfirmando] = useState<Desativacao | null>(null); // o que a mudança cancelará
   const montado = useRef(true);
   useEffect(() => {
     montado.current = true;
@@ -220,10 +221,10 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
       usuario.perfil === "PROFESSOR" && (form.perfil !== "PROFESSOR" || (usuario.status === "ATIVO" && form.status === "INATIVO"));
     if (perdeReservas) {
       try {
-        const { reservasFuturas } = await api<{ reservasFuturas: number }>(`/usuarios/${usuario.id}/desativacao`);
+        const contagem = await api<Desativacao>(`/usuarios/${usuario.id}/desativacao`);
         if (!montado.current) return;
-        if (reservasFuturas > 0) {
-          setConfirmando(reservasFuturas);
+        if (contagem.reservasFuturas > 0) {
+          setConfirmando(contagem);
           return;
         }
       } catch (e) {
@@ -243,11 +244,11 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
   async function salvar() {
     try {
       const { nome, email, perfil, status, atualizadoEm } = form;
-      const resposta = await api<{ reservasCanceladas?: number }>(`/usuarios/${usuario.id}`, {
+      const resposta = await api<{ reservasCanceladas?: number; inscricoesCanceladas?: number }>(`/usuarios/${usuario.id}`, {
         method: "PUT",
         body: { nome, email, perfil, status, atualizadoEm },
       });
-      salvo(resposta.reservasCanceladas ?? 0);
+      salvo(resposta.reservasCanceladas ?? 0, resposta.inscricoesCanceladas ?? 0);
     } catch (e) {
       if (!montado.current) falhouFechado(`${form.nome.trim()} não foi salvo. ${mensagemDe(e)}`);
       setErro(mensagemDe(e));
@@ -285,9 +286,10 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
           }}
         >
           <p>
-            {confirmando === 1 ? "1 reserva futura deste professor será cancelada." : `${confirmando} reservas futuras deste professor serão canceladas.`}{" "}
+            {confirmando.reservasFuturas === 1 ? "1 reserva futura deste professor será cancelada." : `${confirmando.reservasFuturas} reservas futuras deste professor serão canceladas.`}{" "}
             Reservas em andamento e passadas permanecem. O cancelamento não pode ser desfeito.
           </p>
+          <AvisoInscritos inscritos={confirmando.inscritosAtivos ?? 0} />
         </Confirmacao>
       )}
       <label>

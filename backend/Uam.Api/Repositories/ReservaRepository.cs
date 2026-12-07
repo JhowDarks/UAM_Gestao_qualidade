@@ -51,11 +51,47 @@ public sealed class ReservaRepository(AppDbContext db) : IReservaRepository
     public Task<int> ContarFuturasDoProfessorAsync(int professorId, DateTime agoraLocal) =>
         db.Reservas.Futuras(agoraLocal).CountAsync(r => r.ProfessorId == professorId);
 
-    public Task<int> CancelarFuturasDaSalaAsync(int salaId, DateTime agoraLocal, DateTime agoraUtc) =>
-        db.Reservas.Futuras(agoraLocal).Where(r => r.SalaId == salaId).CancelarTodas(agoraUtc);
+    public async Task<List<ReservaCancelada>> CancelarFuturasDaSalaAsync(int salaId, DateTime agoraLocal, DateTime agoraUtc)
+    {
+        var hoje = DateOnly.FromDateTime(agoraLocal);
+        var hora = TimeOnly.FromDateTime(agoraLocal);
+        return await Cancelar(db.Reservas.FromSql($"""
+            SELECT * FROM reserva
+            WHERE sala_id = {salaId} AND status = 'CONFIRMADA' AND (data > {hoje} OR (data = {hoje} AND hora_inicio > {hora}))
+            ORDER BY id FOR UPDATE
+            """), agoraUtc);
+    }
 
-    public Task<int> CancelarFuturasDoProfessorAsync(int professorId, DateTime agoraLocal, DateTime agoraUtc) =>
-        db.Reservas.Futuras(agoraLocal).Where(r => r.ProfessorId == professorId).CancelarTodas(agoraUtc);
+    public async Task<List<ReservaCancelada>> CancelarFuturasDoProfessorAsync(int professorId, DateTime agoraLocal, DateTime agoraUtc)
+    {
+        var hoje = DateOnly.FromDateTime(agoraLocal);
+        var hora = TimeOnly.FromDateTime(agoraLocal);
+        return await Cancelar(db.Reservas.FromSql($"""
+            SELECT * FROM reserva
+            WHERE professor_id = {professorId} AND status = 'CONFIRMADA' AND (data > {hoje} OR (data = {hoje} AND hora_inicio > {hora}))
+            ORDER BY id FOR UPDATE
+            """), agoraUtc);
+    }
+
+    /// <summary>
+    /// A consulta já trava as linhas (FOR UPDATE, em ordem de id; o WHERE é reavaliado depois da espera), então
+    /// quem é cancelado é exatamente quem é devolvido para avisar.
+    /// </summary>
+    private async Task<List<ReservaCancelada>> Cancelar(IQueryable<Reserva> travadas, DateTime agoraUtc)
+    {
+        var canceladas = await travadas.AsNoTracking()
+            .Select(r => new ReservaCancelada(r.Id, r.Nome, r.Data, r.HoraInicio, r.Sala.Nome, r.ProfessorId))
+            .ToListAsync();
+        if (canceladas.Count == 0)
+            return canceladas;
+
+        var ids = canceladas.Select(r => r.Id).ToArray();
+        await db.Reservas.Where(r => ids.Contains(r.Id)).CancelarTodas(agoraUtc);
+        return canceladas;
+    }
+
+    public Task<int> ContarProfessoresDeFuturasDaSalaAsync(int salaId, DateTime agoraLocal) =>
+        db.Reservas.Futuras(agoraLocal).Where(r => r.SalaId == salaId).Select(r => r.ProfessorId).Distinct().CountAsync();
 
     public Task<bool> ExisteTipoAtividadeAsync(int? id) => db.TiposAtividade.AnyAsync(t => t.Id == id);
 
