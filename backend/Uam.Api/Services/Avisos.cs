@@ -12,8 +12,12 @@ public static class Avisos
     private static string Quando(DateOnly data, TimeOnly hora) =>
         string.Create(CultureInfo.InvariantCulture, $"{data:dd/MM/yyyy} às {hora:HH:mm}");
 
-    private static string ComMotivo(string texto, string? motivo) =>
-        string.IsNullOrEmpty(motivo) ? texto : $"{texto} Motivo: {motivo.TrimEnd('.', ' ')}.";
+    private static string ComMotivo(string texto, string? motivo)
+    {
+        // "..." ou "." não dizem nada: sem motivo útil, a mensagem fica sem o trecho.
+        var limpo = motivo?.TrimEnd('.', ' ');
+        return string.IsNullOrEmpty(limpo) ? texto : $"{texto} Motivo: {limpo}.";
+    }
 
     public static string Confirmacao(string nome, DateOnly data, TimeOnly hora, string sala) =>
         $"Inscrição confirmada em \"{nome}\" em {Quando(data, hora)}, sala {sala}.";

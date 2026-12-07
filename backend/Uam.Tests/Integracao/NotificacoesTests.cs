@@ -192,6 +192,74 @@ public class NotificacoesTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Motivo_com_caractere_nulo_e_400_e_nada_muda()
+    {
+        var admin = await api.Admin();
+        var (_, professor) = await Pessoa("PROFESSOR");
+        var sala = await NovaSala(admin);
+        var reserva = await NovaReserva(professor, sala.Id, "2030-05-10");
+
+        var cancelar = await admin.PostAsJsonAsync($"/api/reservas/{reserva.Id}/cancelar", new { motivo = "ab\u0000cd" });
+        var desativar = await admin.PostAsJsonAsync($"/api/salas/{sala.Id}/desativar", new { motivo = "ab\u0000cd" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, cancelar.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, desativar.StatusCode);
+        Assert.Equal(StatusReserva.CONFIRMADA, (await admin.GetFromJsonAsync<ReservaResponse>($"/api/reservas/{reserva.Id}", ApiFactory.Json))!.Status);
+    }
+
+    [Fact]
+    public async Task Motivo_so_com_pontos_nao_deixa_motivo_vazio_na_mensagem()
+    {
+        var admin = await api.Admin();
+        var (_, professor) = await Pessoa("PROFESSOR");
+        var reserva = await NovaReserva(professor, (await NovaSala(admin)).Id, "2030-05-10");
+        var (_, cliente) = await Pessoa("ALUNO");
+        await Inscrever(cliente, reserva.Id);
+
+        (await admin.PostAsJsonAsync($"/api/reservas/{reserva.Id}/cancelar", new { motivo = " ... " })).EnsureSuccessStatusCode();
+
+        Assert.DoesNotContain("Motivo", Assert.Single(await Lista(cliente), n => n.Tipo == TipoNotificacao.CANCELAMENTO_RESERVA).Mensagem);
+    }
+
+    [Fact]
+    public async Task Professor_que_manda_motivo_ao_cancelar_tem_o_motivo_ignorado_sem_erro()
+    {
+        var admin = await api.Admin();
+        var (_, professor) = await Pessoa("PROFESSOR");
+        var reserva = await NovaReserva(professor, (await NovaSala(admin)).Id, "2030-05-10");
+        var (_, cliente) = await Pessoa("ALUNO");
+        await Inscrever(cliente, reserva.Id);
+
+        var resposta = await professor.PostAsJsonAsync($"/api/reservas/{reserva.Id}/cancelar", new { motivo = new string('x', 300) });
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        Assert.DoesNotContain("Motivo", Assert.Single(await Lista(cliente), n => n.Tipo == TipoNotificacao.CANCELAMENTO_RESERVA).Mensagem);
+    }
+
+    [Fact]
+    public async Task Professor_cancela_e_os_lembretes_de_todos_os_inscritos_somem()
+    {
+        var admin = await api.Admin();
+        var (_, professor) = await Pessoa("PROFESSOR");
+        var reserva = await NovaReserva(professor, (await NovaSala(admin)).Id, "2030-05-10");
+        var (a1, c1) = await Pessoa("ALUNO");
+        var (a2, c2) = await Pessoa("ALUNO");
+        await Inscrever(c1, reserva.Id);
+        await Inscrever(c2, reserva.Id);
+        Assert.Equal(2, await Pendentes(a1.Id));
+        Assert.Equal(2, await Pendentes(a2.Id));
+
+        (await professor.PostAsync($"/api/reservas/{reserva.Id}/cancelar", null)).EnsureSuccessStatusCode();
+
+        Assert.Equal(0, await Pendentes(a1.Id));
+        Assert.Equal(0, await Pendentes(a2.Id));
+        api.Tempo.Fixar(new DateTime(2030, 5, 10, 11, 0, 0));
+        await Processar();
+        foreach (var c in new[] { c1, c2 })
+            Assert.DoesNotContain(await Lista(c), n => n.Tipo is TipoNotificacao.LEMBRETE_24H or TipoNotificacao.LEMBRETE_1H);
+    }
+
+    [Fact]
     public async Task Motivo_acima_de_200_caracteres_e_recusado_e_nada_muda()
     {
         var admin = await api.Admin();

@@ -14,7 +14,7 @@ public record ContagemNaoLidasResponse(int NaoLidas);
 public record MarcadasResponse(int Marcadas);
 
 /// <summary>Corpo opcional de cancelar reserva e desativar sala (só o administrador; até 200 caracteres).</summary>
-public record MotivoRequest(string? Motivo = null);
+public record MotivoRequest([SemCaractereNulo] string? Motivo = null);
 
 /// <summary>Inscrição cancelada por uma ação em cascata, com o necessário para avisar o inscrito.</summary>
 public record InscricaoCancelada(
