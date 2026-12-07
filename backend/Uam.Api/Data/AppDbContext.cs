@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<TipoAtividade> TiposAtividade => Set<TipoAtividade>();
     public DbSet<Reserva> Reservas => Set<Reserva>();
+    public DbSet<Inscricao> Inscricoes => Set<Inscricao>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -127,6 +128,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(r => r.TipoAtividade).WithMany().HasForeignKey(r => r.TipoAtividadeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(r => new { r.SalaId, r.Data });
             e.HasIndex(r => new { r.ProfessorId, r.Data });
+        });
+
+        builder.Entity<Inscricao>(e =>
+        {
+            e.ToTable("inscricao", t => t.HasCheckConstraint("ck_inscricao_status", "status IN ('ATIVA','CANCELADA')"));
+            e.Property(i => i.Id).HasColumnName("id");
+            e.Property(i => i.ReservaId).HasColumnName("reserva_id");
+            e.Property(i => i.UsuarioId).HasColumnName("usuario_id");
+            e.Property(i => i.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20);
+            e.Property(i => i.InscritoEm).HasColumnName("inscrito_em");
+            e.Property(i => i.CanceladaEm).HasColumnName("cancelada_em");
+            e.HasOne(i => i.Reserva).WithMany().HasForeignKey(i => i.ReservaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(i => i.Usuario).WithMany().HasForeignKey(i => i.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+            // Uma inscrição ATIVA por usuário e reserva; as canceladas ficam como histórico.
+            e.HasIndex(i => new { i.ReservaId, i.UsuarioId }).IsUnique()
+                .HasFilter("status = 'ATIVA'").HasDatabaseName("ux_inscricao_ativa");
+            e.HasIndex(i => new { i.UsuarioId, i.Status });
         });
     }
 }
