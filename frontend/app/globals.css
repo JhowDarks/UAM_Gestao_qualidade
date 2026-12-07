@@ -154,3 +154,12 @@ dialog .acoes { justify-content: flex-end; }
 }
 /* Regra exibida sob os campos; vira aviso quando descumprida. */
 p.dica { margin: 0; }
+
+/* Inscrições */
+label.opcao { flex-direction: row; align-items: center; gap: 0.5rem; min-height: 2.6rem; }
+label.opcao input { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; flex: none; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.paginacao { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: center; margin-top: 1rem; }
+.contagem { color: var(--texto-suave); margin: 0 0 0.75rem; }
+dialog.largo { width: min(46rem, calc(100% - 2rem)); }
+dialog .tabela { margin-bottom: 1rem; max-height: 50vh; overflow-y: auto; }

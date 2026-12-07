@@ -78,6 +78,12 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
               <Link href="/disponibilidade" aria-current={caminho === "/disponibilidade" ? "page" : undefined}>Disponibilidade</Link>
             </>
           )}
+          {(usuario?.perfil === "ALUNO" || usuario?.perfil === "PROFESSOR") && (
+            <>
+              <Link href="/reservas-disponiveis" aria-current={caminho === "/reservas-disponiveis" ? "page" : undefined}>Reservas disponíveis</Link>
+              <Link href="/inscricoes" aria-current={caminho === "/inscricoes" ? "page" : undefined}>Minhas inscrições</Link>
+            </>
+          )}
           {(usuario?.perfil === "PROFESSOR" || usuario?.perfil === "ADMIN") && (
             <Link href="/agenda" aria-current={caminho === "/agenda" ? "page" : undefined}>Agenda</Link>
           )}

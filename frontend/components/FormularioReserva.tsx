@@ -39,6 +39,10 @@ export function FormularioReserva({
   const [erro, setErro] = useState(aviso);
   const [enviando, setEnviando] = useState(false);
   const emAndamento = Boolean(reserva?.iniciada);
+  const inscritos = reserva?.inscritos ?? 0;
+  const comInscritos = inscritos > 0;
+  const horarioTravado = emAndamento || comInscritos; // data, início e fim
+  const minimoLimite = Math.max(1, inscritos);
   const sala = salas.find((s) => String(s.id) === form.salaId);
   const horarioInvalido = Boolean(form.horaInicio && form.horaFim && form.horaFim <= form.horaInicio);
 
@@ -93,6 +97,11 @@ export function FormularioReserva({
     <form className="painel coluna" aria-label={titulo} onSubmit={enviar} onChange={() => setErro("")} onInvalid={() => setErro("")}>
       <h2>{titulo}</h2>
       {emAndamento && <p className="aviso">Reserva em andamento: a data e o início não podem ser alterados.</p>}
+      {comInscritos && !emAndamento && (
+        <p id="aviso-inscritos" className="aviso">
+          Há {inscritos} {inscritos === 1 ? "inscrito" : "inscritos"} nesta reserva: a data, o início e o fim não podem ser alterados. Para mudar o horário, cancele a reserva e crie outra.
+        </p>
+      )}
       <label>
         Nome da atividade
         <input id="reserva-nome" required maxLength={100} {...campo("nome")} />
@@ -129,17 +138,18 @@ export function FormularioReserva({
       </label>
       <label>
         Data
-        <input type="date" required min={emAndamento ? undefined : hoje()} disabled={emAndamento} {...campo("data")} />
+        <input type="date" required min={horarioTravado ? undefined : hoje()} disabled={horarioTravado} {...campo("data")} />
       </label>
       <label>
         Início
-        <input type="time" required disabled={emAndamento} aria-invalid={cedoDemais} aria-describedby={reserva ? undefined : "regra-antecedencia"} {...campo("horaInicio")} />
+        <input type="time" required disabled={horarioTravado} aria-invalid={cedoDemais} aria-describedby={reserva ? undefined : "regra-antecedencia"} {...campo("horaInicio")} />
       </label>
       <label>
         Fim
         <input
           type="time"
           required
+          disabled={horarioTravado}
           aria-invalid={horarioInvalido}
           aria-describedby={horarioInvalido ? "erro-horario" : undefined}
           {...campo("horaFim")}
@@ -147,9 +157,10 @@ export function FormularioReserva({
       </label>
       <label>
         Limite de participantes
-        <input type="number" required min={1} max={sala?.capacidade} step={1} inputMode="numeric" aria-describedby="dica-limite" {...campo("limiteParticipantes")} />
+        <input type="number" required min={minimoLimite} max={sala?.capacidade} step={1} inputMode="numeric" aria-describedby="dica-limite" {...campo("limiteParticipantes")} />
         <span id="dica-limite" className="dica">
-          {sala ? `De 1 a ${sala.capacidade} (capacidade da sala).` : "Limitado à capacidade da sala escolhida."}
+          {sala ? `De ${minimoLimite} a ${sala.capacidade} (capacidade da sala).` : "Limitado à capacidade da sala escolhida."}
+          {comInscritos && ` Mínimo ${inscritos}: não pode ser menor que o número de inscritos.`}
         </span>
       </label>
       {!reserva && (

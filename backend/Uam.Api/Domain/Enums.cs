@@ -13,4 +13,5 @@ public static class Perfis
 {
     public const string Admin = nameof(Perfil.ADMIN);
     public const string Professor = nameof(Perfil.PROFESSOR);
+    public const string Aluno = nameof(Perfil.ALUNO);
 }
