@@ -48,6 +48,13 @@ function Usuarios() {
     if (!atual || atual === document.body || atual.id === alvo) focar(alvo);
   }, [lista]);
 
+  // O alvo do foco some com a ação. O efeito roda depois da atualização da tela, já sem o diálogo
+  // (com ele aberto, o resto da página não aceita foco).
+  const [focoAposFechar, focarDepois] = useState<{ id: string } | null>(null); // objeto: repetir o id foca de novo
+  useEffect(() => {
+    if (focoAposFechar) focar(focoAposFechar.id);
+  }, [focoAposFechar]);
+
   // Exclusão recusada porque a conta mudou: se a linha sumir, o botão que abriu o diálogo some junto.
   const exclusaoRecusada = useRef<number | null>(null);
   useEffect(() => {
@@ -92,9 +99,6 @@ function Usuarios() {
     setSucesso("");
   }
 
-  // O alvo do foco some com a ação: o foco vai para o título depois que o diálogo fecha.
-  const focarDepois = (id: string) => setTimeout(() => focar(id));
-
   return (
     <>
       <div className="titulo">
@@ -119,7 +123,7 @@ function Usuarios() {
             setSenha(null);
             setSucesso(`Nova senha definida para ${senha.nome}. Informe a senha à pessoa por fora do sistema.`);
             setVersao((v) => v + 1);
-            focarDepois(senha.foco === "senha-edicao" ? senha.foco : "titulo-pedidos");
+            focarDepois({ id: senha.foco === "senha-edicao" ? senha.foco : "titulo-pedidos" });
           }}
           desatualizado={() => setVersao((v) => v + 1)}
         />
@@ -143,7 +147,7 @@ function Usuarios() {
             ].filter(Boolean);
             setSucesso([`${exclusao.nome} foi excluído.`, ...partes].join(" "));
             setVersao((v) => v + 1);
-            focarDepois("titulo-usuarios");
+            focarDepois({ id: "titulo-usuarios" });
           }}
         />
       )}
@@ -205,7 +209,7 @@ function Usuarios() {
           excluida={(mensagem) => {
             setEdicao((atual) => (atual?.id === edicao.id ? null : atual));
             setErro(`${edicao.nome}: ${mensagem}`);
-            focarDepois("titulo-usuarios");
+            focarDepois({ id: "titulo-usuarios" });
           }}
           salvo={(canceladas, inscricoes) => {
             setSucesso(
