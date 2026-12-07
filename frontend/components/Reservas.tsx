@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { Confirmacao } from "@/components/Confirmacao";
 import { Selo } from "@/components/Estados";
+import { Participantes } from "@/components/Participantes";
 import { useSessao } from "@/components/Sessao";
 import { api, mensagemDe, type Reserva } from "@/lib/api";
 import { dataBr } from "@/lib/datas";
 
 const focoCancelarReserva = (id: number) => `cancelar-reserva-${id}`;
+const focoParticipantes = (id: number) => `participantes-reserva-${id}`;
 export const focoEditarReserva = (id: number) => `editar-reserva-${id}`;
 
 /** Lista de reservas com as ações permitidas ao usuário (a API é quem autoriza). */
@@ -26,6 +28,7 @@ export function TabelaReservas({
   const usuario = useSessao().usuario;
   const [confirmando, setConfirmando] = useState<Reserva | null>(null);
   const [enviando, setEnviando] = useState<number | null>(null);
+  const [verInscritos, setVerInscritos] = useState<Reserva | null>(null);
 
   async function cancelar(reserva: Reserva) {
     setConfirmando(null);
@@ -42,6 +45,9 @@ export function TabelaReservas({
 
   return (
     <>
+      {verInscritos && (
+        <Participantes reserva={verInscritos} foco={focoParticipantes(verInscritos.id)} fechar={() => setVerInscritos(null)} />
+      )}
       {confirmando && (
         <Confirmacao
           titulo="Cancelar reserva?"
@@ -64,7 +70,7 @@ export function TabelaReservas({
               <th scope="col">Atividade</th>
               <th scope="col">Sala</th>
               {mostrarProfessor && <th scope="col">Professor</th>}
-              <th scope="col">Limite</th>
+              <th scope="col">Inscritos</th>
               <th scope="col">Situação</th>
               <th scope="col">Ações</th>
             </tr>
@@ -91,7 +97,7 @@ export function TabelaReservas({
                     <span className="nome">{r.sala}</span>
                   </td>
                   {mostrarProfessor && <td className="livre" data-rotulo="Professor">{r.professor}</td>}
-                  <td data-rotulo="Limite">{r.limiteParticipantes}</td>
+                  <td data-rotulo="Inscritos">{r.inscritos === undefined ? `Limite ${r.limiteParticipantes}` : `${r.inscritos} de ${r.limiteParticipantes}`}</td>
                   <td data-rotulo="Situação">
                     <Selo valor={r.status} />
                     {r.status === "CONFIRMADA" && r.encerrada && <span className="dica"> Encerrada</span>}
@@ -99,6 +105,9 @@ export function TabelaReservas({
                   <td>
                     {aberta && (dono || usuario?.perfil === "ADMIN") && (
                       <div className="acoes">
+                        <button id={focoParticipantes(r.id)} type="button" className="secundario" aria-label={`Participantes de ${rotulo}`} onClick={() => setVerInscritos(r)}>
+                          Participantes
+                        </button>
                         {dono && editar && !travada && (
                           <button id={focoEditarReserva(r.id)} type="button" className="secundario" aria-label={`Editar ${rotulo}`} onClick={() => editar(r)}>
                             Editar
