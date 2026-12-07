@@ -22,6 +22,91 @@ namespace Uam.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Uam.Api.Domain.Reserva", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("atualizado_em");
+
+                    b.Property<DateTime?>("CanceladaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelada_em");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criado_em");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date")
+                        .HasColumnName("data");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("descricao");
+
+                    b.Property<TimeOnly>("HoraFim")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("hora_fim");
+
+                    b.Property<TimeOnly>("HoraInicio")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("hora_inicio");
+
+                    b.Property<int>("LimiteParticipantes")
+                        .HasColumnType("integer")
+                        .HasColumnName("limite_participantes");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nome");
+
+                    b.Property<int>("ProfessorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("professor_id");
+
+                    b.Property<int>("SalaId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sala_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TipoAtividadeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("tipo_atividade_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TipoAtividadeId");
+
+                    b.HasIndex("ProfessorId", "Data");
+
+                    b.HasIndex("SalaId", "Data");
+
+                    b.ToTable("reserva", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reserva_horario", "hora_fim > hora_inicio");
+
+                            t.HasCheckConstraint("ck_reserva_limite", "limite_participantes > 0");
+
+                            t.HasCheckConstraint("ck_reserva_status", "status IN ('CONFIRMADA','CANCELADA')");
+                        });
+                });
+
             modelBuilder.Entity("Uam.Api.Domain.Sala", b =>
                 {
                     b.Property<int>("Id")
@@ -136,6 +221,47 @@ namespace Uam.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Uam.Api.Domain.TipoAtividade", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("nome");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nome")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tipo_atividade_nome");
+
+                    b.ToTable("tipo_atividade", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Nome = "Aula"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Nome = "Workshop"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Nome = "Monitoria"
+                        });
+                });
+
             modelBuilder.Entity("Uam.Api.Domain.TipoSala", b =>
                 {
                     b.Property<int>("Id")
@@ -239,6 +365,33 @@ namespace Uam.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_usuario_status", "status IN ('ATIVO','INATIVO','EXCLUIDO')");
                         });
+                });
+
+            modelBuilder.Entity("Uam.Api.Domain.Reserva", b =>
+                {
+                    b.HasOne("Uam.Api.Domain.Usuario", "Professor")
+                        .WithMany()
+                        .HasForeignKey("ProfessorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Uam.Api.Domain.Sala", "Sala")
+                        .WithMany()
+                        .HasForeignKey("SalaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Uam.Api.Domain.TipoAtividade", "TipoAtividade")
+                        .WithMany()
+                        .HasForeignKey("TipoAtividadeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Professor");
+
+                    b.Navigation("Sala");
+
+                    b.Navigation("TipoAtividade");
                 });
 
             modelBuilder.Entity("Uam.Api.Domain.Sala", b =>

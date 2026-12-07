@@ -62,8 +62,10 @@ form.painel.coluna { display: grid; grid-template-columns: repeat(2, minmax(0, 1
 form.painel.coluna > :not(label) { grid-column: 1 / -1; }
 @media (max-width: 40rem) { form.painel.coluna { grid-template-columns: minmax(0, 1fr); } }
 label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 0.9rem; min-width: 0; }
-input, select, button, .botao { font: inherit; font-size: 1rem; min-height: 2.6rem; border-radius: var(--raio); }
-input, select { width: 100%; padding: 0.45rem 0.7rem; border: 1px solid var(--borda-campo); background: var(--superficie); color: var(--texto); font-weight: 400; }
+input, select, textarea, button, .botao { font: inherit; font-size: 1rem; min-height: 2.6rem; border-radius: var(--raio); }
+input, select, textarea { width: 100%; padding: 0.45rem 0.7rem; border: 1px solid var(--borda-campo); background: var(--superficie); color: var(--texto); font-weight: 400; }
+textarea { resize: vertical; }
+form.painel.coluna > label.inteiro { grid-column: 1 / -1; }
 input:disabled, select:disabled { background: var(--fundo); color: var(--texto-suave); cursor: not-allowed; }
 .dica { font-weight: 400; color: var(--texto-suave); font-size: 0.85rem; }
 
@@ -97,6 +99,16 @@ td .email { display: block; min-width: 13rem; }
 td .acoes.empilhado { flex-wrap: wrap; }
 td .acoes.empilhado input { flex-basis: 100%; }
 td button, td .selo { overflow-wrap: normal; white-space: nowrap; }
+
+.quando { white-space: nowrap; }
+td .descricao { display: block; color: var(--texto-suave); font-size: 0.85rem; white-space: pre-line; }
+.quebra { overflow-wrap: anywhere; }
+
+/* Confirmação */
+dialog { width: min(28rem, calc(100% - 2rem)); padding: 1.25rem; border: 1px solid var(--borda); border-radius: var(--raio); color: var(--texto); }
+dialog::backdrop { background: rgb(26 35 50 / 0.5); }
+dialog h2 { margin-bottom: 0.75rem; overflow-wrap: anywhere; }
+dialog .acoes { justify-content: flex-end; }
 
 /* Selos de situação: o texto informa, a cor só reforça */
 .selo { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 99rem; font-size: 0.8rem; font-weight: 600; background: var(--primaria-suave); color: var(--primaria-forte); }
@@ -140,3 +152,5 @@ td button, td .selo { overflow-wrap: normal; white-space: nowrap; }
   .larga td input { display: block; width: 100%; min-width: 0; flex: auto; }
   .larga td .acoes { flex-wrap: wrap; margin-top: 0.35rem; }
 }
+/* Regra exibida sob os campos; vira aviso quando descumprida. */
+p.dica { margin: 0; }

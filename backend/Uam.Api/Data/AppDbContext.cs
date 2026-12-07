@@ -10,6 +10,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TipoSala> TiposSala => Set<TipoSala>();
     public DbSet<Sala> Salas => Set<Sala>();
 
+    public DbSet<TipoAtividade> TiposAtividade => Set<TipoAtividade>();
+    public DbSet<Reserva> Reservas => Set<Reserva>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.Entity<Usuario>(e =>
@@ -81,6 +84,49 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(s => s.AtualizadoEm).HasColumnName("atualizado_em").IsConcurrencyToken();
             e.HasOne(s => s.TipoSala).WithMany()
                 .HasForeignKey(s => s.TipoSalaId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<TipoAtividade>(e =>
+        {
+            e.ToTable("tipo_atividade");
+            e.Property(t => t.Id).HasColumnName("id");
+            e.Property(t => t.Nome).HasColumnName("nome").HasMaxLength(50);
+            e.HasIndex(t => t.Nome).IsUnique().HasDatabaseName("ux_tipo_atividade_nome");
+            // Lista fixa: não há CRUD de tipos.
+            e.HasData(
+                new TipoAtividade { Id = 1, Nome = "Aula" },
+                new TipoAtividade { Id = 2, Nome = "Workshop" },
+                new TipoAtividade { Id = 3, Nome = "Monitoria" });
+        });
+
+        builder.Entity<Reserva>(e =>
+        {
+            // As exclusion constraints de sala e professor (RF13, RF14) são criadas na migration.
+            e.ToTable("reserva", t =>
+            {
+                t.HasCheckConstraint("ck_reserva_horario", "hora_fim > hora_inicio");
+                t.HasCheckConstraint("ck_reserva_limite", "limite_participantes > 0");
+                t.HasCheckConstraint("ck_reserva_status", "status IN ('CONFIRMADA','CANCELADA')");
+            });
+            e.Property(r => r.Id).HasColumnName("id");
+            e.Property(r => r.SalaId).HasColumnName("sala_id");
+            e.Property(r => r.ProfessorId).HasColumnName("professor_id");
+            e.Property(r => r.TipoAtividadeId).HasColumnName("tipo_atividade_id");
+            e.Property(r => r.Nome).HasColumnName("nome").HasMaxLength(100);
+            e.Property(r => r.Descricao).HasColumnName("descricao").HasMaxLength(1000);
+            e.Property(r => r.Data).HasColumnName("data");
+            e.Property(r => r.HoraInicio).HasColumnName("hora_inicio");
+            e.Property(r => r.HoraFim).HasColumnName("hora_fim");
+            e.Property(r => r.LimiteParticipantes).HasColumnName("limite_participantes");
+            e.Property(r => r.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20);
+            e.Property(r => r.CriadoEm).HasColumnName("criado_em");
+            e.Property(r => r.AtualizadoEm).HasColumnName("atualizado_em");
+            e.Property(r => r.CanceladaEm).HasColumnName("cancelada_em");
+            e.HasOne(r => r.Sala).WithMany().HasForeignKey(r => r.SalaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Professor).WithMany().HasForeignKey(r => r.ProfessorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.TipoAtividade).WithMany().HasForeignKey(r => r.TipoAtividadeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(r => new { r.SalaId, r.Data });
+            e.HasIndex(r => new { r.ProfessorId, r.Data });
         });
     }
 }

@@ -42,6 +42,35 @@ export interface Sala {
   atualizadoEm: string;
 }
 
+export interface TipoAtividade {
+  id: number;
+  nome: string;
+}
+
+export interface Reserva {
+  id: number;
+  nome: string;
+  descricao: string;
+  tipoAtividadeId: number;
+  tipoAtividade: string;
+  salaId: number;
+  sala: string;
+  salaAtiva: boolean;
+  professorId: number;
+  professor: string;
+  data: string; // yyyy-MM-dd
+  horaInicio: string; // HH:mm
+  horaFim: string;
+  limiteParticipantes: number;
+  status: "CONFIRMADA" | "CANCELADA";
+  /** Calculados pelo servidor (fuso America/Sao_Paulo). */
+  iniciada: boolean;
+  encerrada: boolean;
+  criadoEm: string;
+  atualizadoEm: string;
+  canceladaEm: string | null;
+}
+
 const CHAVE_TOKEN = "uam.token";
 
 export const lerToken = () => localStorage.getItem(CHAVE_TOKEN);
@@ -88,7 +117,10 @@ export async function api<T>(caminho: string, opcoes: { method?: string; body?: 
   }
 
   const texto = await resposta.text();
-  return (texto ? JSON.parse(texto) : undefined) as T;
+  // A API devolve horas como HH:mm:ss; as telas e os campos usam HH:mm.
+  const semSegundos = (chave: string, valor: unknown) =>
+    (chave === "horaInicio" || chave === "horaFim") && typeof valor === "string" ? valor.slice(0, 5) : valor;
+  return (texto ? JSON.parse(texto, semSegundos) : undefined) as T;
 }
 
 export const mensagemDe = (erro: unknown) =>

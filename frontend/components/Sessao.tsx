@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Carregando } from "@/components/Estados";
-import { api, apagarToken, lerToken, mensagemDe, salvarToken, SESSAO_ENCERRADA, type Usuario } from "@/lib/api";
+import { api, apagarToken, lerToken, mensagemDe, salvarToken, SESSAO_ENCERRADA, type Perfil, type Usuario } from "@/lib/api";
 
 interface Sessao {
   usuario: Usuario | null;
@@ -72,6 +72,15 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
         <nav aria-label="Principal">
           <Link href="/" className="marca" aria-current={caminho === "/" ? "page" : undefined}>Reservas de Salas</Link>
           {usuario && <Link href="/salas" aria-current={caminho === "/salas" ? "page" : undefined}>Salas</Link>}
+          {usuario?.perfil === "PROFESSOR" && (
+            <>
+              <Link href="/reservas" aria-current={caminho === "/reservas" ? "page" : undefined}>Minhas reservas</Link>
+              <Link href="/disponibilidade" aria-current={caminho === "/disponibilidade" ? "page" : undefined}>Disponibilidade</Link>
+            </>
+          )}
+          {(usuario?.perfil === "PROFESSOR" || usuario?.perfil === "ADMIN") && (
+            <Link href="/agenda" aria-current={caminho === "/agenda" ? "page" : undefined}>Agenda</Link>
+          )}
           {usuario?.perfil === "ADMIN" && (
             <>
               <Link href="/solicitacoes" aria-current={caminho === "/solicitacoes" ? "page" : undefined}>Solicitações</Link>
@@ -125,6 +134,21 @@ export function RequerLogin({ children }: { children: React.ReactNode }) {
   }, [carregando, usuario, router]);
 
   if (carregando || !usuario) return <Carregando />;
+  return <>{children}</>;
+}
+
+/** Esconde a tela dos demais perfis; a API é quem autoriza. */
+export function RequerPerfil({ perfis, children }: { perfis: Perfil[]; children: React.ReactNode }) {
+  return (
+    <RequerLogin>
+      <ComPerfil perfis={perfis}>{children}</ComPerfil>
+    </RequerLogin>
+  );
+}
+
+function ComPerfil({ perfis, children }: { perfis: Perfil[]; children: React.ReactNode }) {
+  const perfil = useSessao().usuario?.perfil;
+  if (!perfil || !perfis.includes(perfil)) return <p className="erro">Seu perfil não tem acesso a esta tela.</p>;
   return <>{children}</>;
 }
 
