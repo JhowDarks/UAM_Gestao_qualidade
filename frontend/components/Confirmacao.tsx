@@ -70,3 +70,16 @@ export function Confirmacao({
     </dialog>
   );
 }
+
+const n = (qtd: number, um: string, varios: string) => (qtd === 1 ? `1 ${um}` : `${qtd} ${varios}`);
+
+/** Quantos inscritos serão cancelados e avisados (e professores avisados) numa desativação. */
+export function AvisoInscritos({ inscritos, professores = 0 }: { inscritos: number; professores?: number }) {
+  if (inscritos === 0 && professores === 0) return <p>Nenhum inscrito será cancelado nem avisado.</p>;
+  return (
+    <p className="aviso">
+      {inscritos > 0 && `${n(inscritos, "inscrição ativa será cancelada", "inscrições ativas serão canceladas")} e cada inscrito será avisado.`}
+      {professores > 0 && ` ${n(professores, "professor responsável também será avisado", "professores responsáveis também serão avisados")}.`}
+    </p>
+  );
+}

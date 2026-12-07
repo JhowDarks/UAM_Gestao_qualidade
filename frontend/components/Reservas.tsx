@@ -28,14 +28,20 @@ export function TabelaReservas({
   const usuario = useSessao().usuario;
   const [confirmando, setConfirmando] = useState<Reserva | null>(null);
   const [enviando, setEnviando] = useState<number | null>(null);
+  const [motivo, setMotivo] = useState("");
   const [verInscritos, setVerInscritos] = useState<Reserva | null>(null);
 
+  const admin = usuario?.perfil === "ADMIN";
+
   async function cancelar(reserva: Reserva) {
+    const texto = motivo.trim();
     setConfirmando(null);
+    setMotivo("");
     setEnviando(reserva.id);
     let erro = "";
     try {
-      await api(`/reservas/${reserva.id}/cancelar`, { method: "POST" });
+      // Só o administrador informa motivo; em branco, segue sem corpo.
+      await api(`/reservas/${reserva.id}/cancelar`, { method: "POST", body: admin && texto ? { motivo: texto } : undefined });
     } catch (e) {
       erro = mensagemDe(e);
     }
@@ -53,13 +59,29 @@ export function TabelaReservas({
           titulo="Cancelar reserva?"
           confirmar="Cancelar reserva"
           foco={focoCancelarReserva(confirmando.id)}
-          cancelar={() => setConfirmando(null)}
+          cancelar={() => {
+            setConfirmando(null);
+            setMotivo("");
+          }}
           aoConfirmar={() => cancelar(confirmando)}
         >
           <p className="quebra">
             “{confirmando.nome}”, {dataBr(confirmando.data)}, das {confirmando.horaInicio} às {confirmando.horaFim} ({confirmando.sala}).
             O cancelamento não pode ser desfeito.
           </p>
+          {(confirmando.inscritos ?? 0) > 0 && (
+            <p className="aviso">
+              {confirmando.inscritos === 1 ? "1 inscrito será cancelado e avisado." : `${confirmando.inscritos} inscritos serão cancelados e avisados.`}
+            </p>
+          )}
+          {admin && <p className="aviso">O professor responsável também será avisado.</p>}
+          {admin && (
+            <label>
+              Motivo (opcional)
+              <textarea rows={3} maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+              <span className="dica">Aparece no aviso enviado aos inscritos. Até 200 caracteres.</span>
+            </label>
+          )}
         </Confirmacao>
       )}
       <div className="tabela">

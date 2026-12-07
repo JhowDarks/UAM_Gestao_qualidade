@@ -63,7 +63,8 @@ public class SalasController(ISalaService salas) : ApiControllerBase
 
     [HttpPost("{id:int}/desativar")]
     [Authorize(Roles = Perfis.Admin)]
-    public async Task<ActionResult<SalaDesativadaResponse>> Desativar(int id) => Resposta(await salas.DesativarAsync(id));
+    public async Task<ActionResult<SalaDesativadaResponse>> Desativar(int id, [FromBody] MotivoRequest? corpo = null) =>
+        Resposta(await salas.DesativarAsync(id, corpo?.Motivo));
 
     [HttpPost("{id:int}/reativar")]
     [Authorize(Roles = Perfis.Admin)]

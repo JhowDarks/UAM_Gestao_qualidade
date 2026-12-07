@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Uam.Api.Auth;
+using Uam.Api.Background;
 using Uam.Api.Data;
 using Uam.Api.Domain;
 using Uam.Api.Domain.Repository;
@@ -36,12 +37,18 @@ builder.Services.AddScoped<ISolicitacaoRepository, SolicitacaoRepository>();
 builder.Services.AddScoped<ISalaRepository, SalaRepository>();
 builder.Services.AddScoped<IReservaRepository, ReservaRepository>();
 builder.Services.AddScoped<IInscricaoRepository, InscricaoRepository>();
+builder.Services.AddScoped<INotificacaoRepository, NotificacaoRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 builder.Services.AddScoped<ISolicitacaoService, SolicitacaoService>();
 builder.Services.AddScoped<ISalaService, SalaService>();
 builder.Services.AddScoped<IReservaService, ReservaService>();
 builder.Services.AddScoped<IInscricaoService, InscricaoService>();
+builder.Services.AddScoped<INotificacaoService, NotificacaoService>();
+
+builder.Services.AddOptions<NotificacoesOptions>().BindConfiguration("Notificacoes");
+if (builder.Configuration.GetValue("Notificacoes:ProcessadorAtivo", true))
+    builder.Services.AddHostedService<ProcessadorDeLembretes>();
 
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton(TimeProvider.System);

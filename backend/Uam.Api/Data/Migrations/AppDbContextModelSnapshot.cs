@@ -68,6 +68,86 @@ namespace Uam.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Uam.Api.Domain.Notificacao", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AgendadaPara")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("agendada_para");
+
+                    b.Property<DateTime?>("EnviadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("enviada_em");
+
+                    b.Property<int?>("InscricaoId")
+                        .HasColumnType("integer")
+                        .HasColumnName("inscricao_id");
+
+                    b.Property<bool>("Lida")
+                        .HasColumnType("boolean")
+                        .HasColumnName("lida");
+
+                    b.Property<DateTime?>("LidaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lida_em");
+
+                    b.Property<string>("Mensagem")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("mensagem");
+
+                    b.Property<int?>("ReservaId")
+                        .HasColumnType("integer")
+                        .HasColumnName("reserva_id");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgendadaPara")
+                        .HasDatabaseName("ix_notificacao_pendentes")
+                        .HasFilter("enviada_em IS NULL");
+
+                    b.HasIndex("InscricaoId")
+                        .HasDatabaseName("ix_notificacao_inscricao");
+
+                    b.HasIndex("ReservaId")
+                        .HasDatabaseName("ix_notificacao_reserva");
+
+                    b.HasIndex("UsuarioId")
+                        .HasDatabaseName("ix_notificacao_nao_lidas")
+                        .HasFilter("enviada_em IS NOT NULL AND lida = false");
+
+                    b.HasIndex("InscricaoId", "Tipo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_notificacao_inscricao_tipo")
+                        .HasFilter("tipo IN ('CONFIRMACAO_INSCRICAO','LEMBRETE_24H','LEMBRETE_1H')");
+
+                    b.HasIndex("UsuarioId", "EnviadaEm")
+                        .HasDatabaseName("ix_notificacao_usuario_enviada")
+                        .HasFilter("enviada_em IS NOT NULL");
+
+                    b.ToTable("notificacao", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_notificacao_tipo", "tipo IN ('CANCELAMENTO_RESERVA','CONFIRMACAO_INSCRICAO','LEMBRETE_24H','LEMBRETE_1H','ALTERACAO_RESERVA')");
+                        });
+                });
+
             modelBuilder.Entity("Uam.Api.Domain.Reserva", b =>
                 {
                     b.Property<int>("Id")
@@ -426,6 +506,31 @@ namespace Uam.Api.Data.Migrations
                         .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Reserva");
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("Uam.Api.Domain.Notificacao", b =>
+                {
+                    b.HasOne("Uam.Api.Domain.Inscricao", "Inscricao")
+                        .WithMany()
+                        .HasForeignKey("InscricaoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Uam.Api.Domain.Reserva", "Reserva")
+                        .WithMany()
+                        .HasForeignKey("ReservaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Uam.Api.Domain.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Inscricao");
 
                     b.Navigation("Reserva");
 

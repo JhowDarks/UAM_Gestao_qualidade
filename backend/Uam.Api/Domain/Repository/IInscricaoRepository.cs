@@ -24,9 +24,12 @@ public interface IInscricaoRepository
     Task<(List<ReservaDisponivelResponse> Itens, int Total)> ListarDisponiveisAsync(
         int usuarioId, DateOnly? de, DateOnly? ate, int? tipoAtividadeId, int? professorId, bool somenteComVagas,
         int pagina, int tamanho, DateTime agoraLocal);
-    Task<int> CancelarAtivasDaReservaAsync(int reservaId, DateTime agoraUtc);
+    Task<List<InscricaoCancelada>> CancelarAtivasDaReservaAsync(int reservaId, DateTime agoraUtc);
     /// <summary>Roda DEPOIS de cancelar as reservas: pega inclusive inscrições gravadas enquanto o cancelamento esperava.</summary>
-    Task<int> CancelarAtivasDeReservasCanceladasDaSalaAsync(int salaId, DateTime agoraUtc);
-    Task<int> CancelarAtivasDeReservasCanceladasDoProfessorAsync(int professorId, DateTime agoraUtc);
-    Task<int> CancelarFuturasDoUsuarioAsync(int usuarioId, DateTime agoraLocal, DateTime agoraUtc);
+    Task<List<InscricaoCancelada>> CancelarAtivasDeReservasCanceladasDaSalaAsync(int salaId, DateTime agoraUtc);
+    Task<List<InscricaoCancelada>> CancelarAtivasDeReservasCanceladasDoProfessorAsync(int professorId, DateTime agoraUtc);
+    Task<List<InscricaoCancelada>> CancelarFuturasDoUsuarioAsync(int usuarioId, DateTime agoraLocal, DateTime agoraUtc);
+    /// <summary>Inscritos ativos nas reservas futuras da sala (os que a desativação cancelaria e avisaria).</summary>
+    Task<int> ContarAtivasDeReservasFuturasDaSalaAsync(int salaId, DateTime agoraLocal);
+    Task<int> ContarAtivasDeReservasFuturasDoProfessorAsync(int professorId, DateTime agoraLocal);
 }

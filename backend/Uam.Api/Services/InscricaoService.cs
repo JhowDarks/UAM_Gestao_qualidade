@@ -12,8 +12,8 @@ namespace Uam.Api.Services;
 /// alteração da reserva; a do usuário serializa o conflito de horário, inclusive com as reservas dele como professor.
 /// </summary>
 public sealed class InscricaoService(
-    IInscricaoRepository inscricoes, IReservaRepository reservas, IUsuarioRepository usuarios,
-    IUnidadeDeTrabalho unidade, Relogio relogio) : IInscricaoService
+    IInscricaoRepository inscricoes, IReservaRepository reservas, IUsuarioRepository usuarios, ISalaRepository salas,
+    INotificacaoRepository notificacoes, IUnidadeDeTrabalho unidade, Relogio relogio) : IInscricaoService
 {
     public async Task<Resultado<InscricaoResponse>> InscreverAsync(int reservaId, int usuarioId)
     {
@@ -41,6 +41,10 @@ public sealed class InscricaoService(
 
         var inscricao = new Inscricao { ReservaId = reservaId, UsuarioId = usuarioId, InscritoEm = relogio.AgoraUtc };
         inscricoes.Adicionar(inscricao);
+        // RF30 e RF31, na mesma transação: confirmação já enviada e lembretes (24h e 1h) ainda por vencer.
+        var sala = await salas.ObterSemRastreioAsync(reserva.SalaId);
+        foreach (var aviso in Avisos.AoInscrever(inscricao, reserva, sala?.Nome ?? "", relogio.AgoraUtc))
+            notificacoes.Adicionar(aviso);
         var falha = await unidade.SalvarAsync(FalhaGravacao.InscricaoDuplicada, FalhaGravacao.Deadlock);
         if (falha == FalhaGravacao.InscricaoDuplicada)
             return Erro.Conflito("Você já está inscrito nesta reserva.");
@@ -62,6 +66,7 @@ public sealed class InscricaoService(
 
         if (inscricao.Status == StatusInscricao.ATIVA)
         {
+            await using var transacao = await unidade.IniciarTransacaoAsync(IsolationLevel.ReadCommitted);
             var reserva = inscricao.Reserva;
             if (relogio.AgoraLocal > reserva.Data.ToDateTime(reserva.HoraInicio) - Inscricao.PrazoCancelamento)
                 return Erro.Conflito("O prazo para cancelar terminou: o cancelamento só é permitido até 2 horas antes do início.");
@@ -69,6 +74,8 @@ public sealed class InscricaoService(
             inscricao.Status = StatusInscricao.CANCELADA;
             inscricao.CanceladaEm = relogio.AgoraUtc;
             await unidade.SalvarAsync();
+            await notificacoes.RemoverLembretesPendentesAsync([inscricao.Id]);
+            await transacao.CommitAsync();
         }
 
         return await Resposta(id);

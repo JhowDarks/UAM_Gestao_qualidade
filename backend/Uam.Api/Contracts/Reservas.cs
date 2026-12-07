@@ -32,16 +32,16 @@ public record ReservaResponse(
 }
 
 /// <summary>Quantas reservas a ação (desativar sala, inativar ou rebaixar professor) cancelaria.</summary>
-public record DesativacaoResponse(int ReservasFuturas);
+public record DesativacaoResponse(int ReservasFuturas, int InscritosAtivos = 0, int ProfessoresAvisados = 0);
 
 public record ReservaImpeditiva(int Id, string Nome, DateOnly Data, TimeOnly HoraInicio, int LimiteParticipantes);
 
 public record UsuarioAtualizadoResponse(
     int Id, string Nome, string Email, Perfil Perfil, StatusUsuario Status, DateTime CriadoEm, DateTime AtualizadoEm,
-    int ReservasCanceladas)
+    int ReservasCanceladas, int InscricoesCanceladas = 0)
     : UsuarioResponse(Id, Nome, Email, Perfil, Status, CriadoEm, AtualizadoEm);
 
 public record SalaDesativadaResponse(
     int Id, string Nome, int TipoSalaId, string TipoSala, int Capacidade, string Localizacao, bool Ativa,
-    DateTime CriadoEm, DateTime AtualizadoEm, int ReservasCanceladas)
+    DateTime CriadoEm, DateTime AtualizadoEm, int ReservasCanceladas, int InscricoesCanceladas = 0)
     : SalaResponse(Id, Nome, TipoSalaId, TipoSala, Capacidade, Localizacao, Ativa, CriadoEm, AtualizadoEm);

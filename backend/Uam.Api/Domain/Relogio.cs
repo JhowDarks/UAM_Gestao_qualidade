@@ -9,4 +9,8 @@ public class Relogio(TimeProvider tempo)
 
     /// <summary>Data e hora locais, comparáveis com a data e os horários das reservas.</summary>
     public DateTime AgoraLocal => TimeZoneInfo.ConvertTimeFromUtc(AgoraUtc, Fuso);
+
+    /// <summary>Converte uma data e hora locais (como as das reservas) em UTC.</summary>
+    public static DateTime ParaUtc(DateTime local) =>
+        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Fuso);
 }
