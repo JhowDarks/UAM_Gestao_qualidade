@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Confirmacao } from "@/components/Confirmacao";
 import { Carregando, Selo } from "@/components/Estados";
 import { SomenteAdmin, useSessao } from "@/components/Sessao";
 import { api, ApiError, mensagemDe, type Usuario } from "@/lib/api";
@@ -26,6 +27,7 @@ function Usuarios() {
   const [lista, setLista] = useState<Usuario[] | null>(null) /* null: primeira carga */;
   const [edicao, setEdicao] = useState<Usuario | null>(null);
   const [erro, setErro] = useState(""); // falha de um salvamento cujo formulário já não está aberto
+  const [sucesso, setSucesso] = useState("");
   const [erroLista, setErroLista] = useState("");
   const [conflito, setConflito] = useState(""); // aviso de edição sobre dados desatualizados
   const [versao, setVersao] = useState(0); // incrementar recarrega a lista com o filtro atual
@@ -63,6 +65,7 @@ function Usuarios() {
   // A mensagem de uma ação anterior não vale para o novo resultado.
   function filtrar(novo: typeof filtro) {
     setErro("");
+    setSucesso("");
     setFiltro(novo);
   }
 
@@ -103,6 +106,7 @@ function Usuarios() {
           </select>
         </label>
       </div>
+      {sucesso && <p className="sucesso" role="status">{sucesso}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
       {erroLista && <p className="erro" role="alert">{erroLista}</p>}
       {edicao && (
@@ -124,7 +128,10 @@ function Usuarios() {
             });
           }}
           falhouFechado={setErro}
-          salvo={() => {
+          salvo={(canceladas) => {
+            setSucesso(
+              `Usuário atualizado.${canceladas ? ` ${canceladas === 1 ? "1 reserva futura cancelada" : `${canceladas} reservas futuras canceladas`}.` : ""}`,
+            );
             // Fecha o formulário somente se ele ainda for o deste usuário.
             setEdicao((atual) => (atual?.id === edicao.id ? null : atual));
             focoPendente.current = focoEditar(edicao.id);
@@ -161,6 +168,7 @@ function Usuarios() {
                     onClick={() => {
                       setConflito("");
                       setErro("");
+                      setSucesso("");
                       setEdicao(u);
                     }}
                   >
@@ -181,7 +189,7 @@ interface PropsEdicao {
   usuario: Usuario;
   aviso: string;
   fechar: () => void;
-  salvo: () => void;
+  salvo: (reservasCanceladas: number) => void;
   /** Falha do envio quando o formulário já foi fechado ou trocado. */
   falhouFechado: (mensagem: string) => void;
   recarregar: () => void;
@@ -193,6 +201,8 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
   const [form, setForm] = useState(usuario);
   const [erro, setErro] = useState(aviso);
   const proprio = eu?.id === usuario.id;
+  const [enviando, setEnviando] = useState(false);
+  const [confirmando, setConfirmando] = useState<number | null>(null); // quantidade de reservas a cancelar
   const montado = useRef(true);
   useEffect(() => {
     montado.current = true;
@@ -201,16 +211,47 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
     };
   }, []);
 
+  /** Inativar ou mudar o perfil de um professor cancela as reservas futuras dele: confirma antes. */
   async function enviar(evento: React.FormEvent) {
     evento.preventDefault();
     setErro("");
+    setEnviando(true);
+    const perdeReservas =
+      usuario.perfil === "PROFESSOR" && (form.perfil !== "PROFESSOR" || (usuario.status === "ATIVO" && form.status === "INATIVO"));
+    if (perdeReservas) {
+      try {
+        const { reservasFuturas } = await api<{ reservasFuturas: number }>(`/usuarios/${usuario.id}/desativacao`);
+        if (!montado.current) return;
+        if (reservasFuturas > 0) {
+          setConfirmando(reservasFuturas);
+          return;
+        }
+      } catch (e) {
+        setErro(mensagemDe(e));
+        setEnviando(false);
+        return;
+      }
+    }
+    await salvar();
+  }
+
+  function desistir() {
+    setConfirmando(null);
+    setEnviando(false);
+  }
+
+  async function salvar() {
     try {
       const { nome, email, perfil, status, atualizadoEm } = form;
-      await api(`/usuarios/${usuario.id}`, { method: "PUT", body: { nome, email, perfil, status, atualizadoEm } });
-      salvo();
+      const resposta = await api<{ reservasCanceladas?: number }>(`/usuarios/${usuario.id}`, {
+        method: "PUT",
+        body: { nome, email, perfil, status, atualizadoEm },
+      });
+      salvo(resposta.reservasCanceladas ?? 0);
     } catch (e) {
       if (!montado.current) falhouFechado(`${form.nome.trim()} não foi salvo. ${mensagemDe(e)}`);
       setErro(mensagemDe(e));
+      setEnviando(false);
       if (!(e instanceof ApiError) || e.status !== 409) return;
       recarregar();
       // 409 também é "e-mail já cadastrado": só troca o formulário se o registro mudou de fato.
@@ -232,6 +273,23 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
       onInvalid={() => setErro("")}
     >
       <h2>Editar {usuario.nome}</h2>
+      {confirmando !== null && (
+        <Confirmacao
+          titulo={`Salvar alterações de ${usuario.nome}?`}
+          confirmar="Salvar e cancelar reservas"
+          foco="salvar-usuario"
+          cancelar={desistir}
+          aoConfirmar={() => {
+            setConfirmando(null);
+            salvar();
+          }}
+        >
+          <p>
+            {confirmando === 1 ? "1 reserva futura deste professor será cancelada." : `${confirmando} reservas futuras deste professor serão canceladas.`}{" "}
+            Reservas em andamento e passadas permanecem. O cancelamento não pode ser desfeito.
+          </p>
+        </Confirmacao>
+      )}
       <label>
         Nome
         <input autoFocus required maxLength={150} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
@@ -266,7 +324,7 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
       </label>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <div className="acoes">
-        <button>Salvar</button>
+        <button id="salvar-usuario" disabled={enviando}>{enviando ? "Salvando…" : "Salvar"}</button>
         <button type="button" className="secundario" onClick={fechar}>
           Cancelar
         </button>

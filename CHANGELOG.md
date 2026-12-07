@@ -6,13 +6,43 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.
 
 ## [Não lançado]
 
-Entrega referente ao módulo de **Salas (RF06–RF09, RF32)**, correções e **novo UI/UX** na branch `feature/salas`, somada à entrega anterior de **Usuários e Perfis (RF01–RF05)** da branch `feature/usuarios-perfis`.
+Entrega referente ao módulo de **Reservas (RF10–RF18, RF34)** na branch `feature/reservas`, somada às entregas anteriores de **Salas (RF06–RF09, RF32)** (`feature/salas`) e **Usuários e Perfis (RF01–RF05)** (`feature/usuarios-perfis`).
 
-> **Escopo e pendências (`feature/salas`):** Os tipos de sala utilizam uma lista fixa pré-cadastrada (sem CRUD de tipos) e o requisito **RF10** (consulta de disponibilidade de sala para reservas) **não foi implementado** nesta entrega (ficando para o módulo de reservas, junto com RF11–RF18 e RF34), assim como inscrições, notificações e **RF26–RF28**. A imagem Docker desta entrega foi construída e testada com o roteiro de telas: regressão com 52 de 53 casos conforme o esperado (exceção conhecida do usuário inativado), salas com os três perfis, sem bloqueadores. Os dois ajustes cosméticos encontrados (acento em "Localização" na validação e colunas Nome e E-mail espremidas em Solicitações) foram corrigidos depois dessa rodada. A validação local foi feita com `dotnet test` (167/167 testes passando em 3 execuções após as correções, com PostgreSQL local; migration `Salas` aplicada, revertida e reaplicada em banco descartável) e com o roteiro de telas em ambiente de desenvolvimento (53 casos de regressão, 52 conforme o esperado — mantendo a exceção conhecida de usuário inativado — além dos cenários de salas e responsividade em 390px, antes das últimas correções de UI/UX).
+> **Escopo e pendências (`feature/reservas`):** Os módulos de **notificações (RF29–RF31)** e **inscrições (RF19–RF25, RF33)** **não foram feitos** nesta entrega, assim como **RF26–RF28**; os tipos de atividade usam lista fixa (`Aula`, `Workshop`, `Monitoria`, sem CRUD). Decisões aplicadas: redução de capacidade da sala abaixo de reserva futura confirmada retorna `409`; inativar ou mudar o perfil de professor cancela suas reservas futuras na mesma transação mediante confirmação; antecedência mínima de 6 horas no mesmo dia (fuso `America/Sao_Paulo`) vale só na criação; reserva em andamento em sala desativada não pode ser alterada (`409`), apenas cancelada. Validação: `dotnet test` com **237/237** testes passando após as correções finais de backend (antes **235/235** em 3 execuções) e roteiro de telas em ambiente local com API e frontend reais (regressão 52/53 OK com exceção conhecida X01, amostra de salas, fluxos de reservas, perfis, confirmações, 390px e simulação de erro de rede). A imagem Docker desta entrega foi construída e testada com o roteiro de telas: regressão com 52 de 53 casos conforme o esperado (exceção conhecida `X01`), reservas, conflitos sob concorrência, fuso `America/Sao_Paulo`, cancelamentos por desativação de sala e de professor e as correções finais (`P2-1`, `P2-2`, `P3-2`, `R-A1`, `R-A3`) confirmadas com o back end real. Não foram testados o botão "Tentar novamente" após religar o back end, o deadlock da troca cruzada de salas em concorrência real, outros navegadores, celular real e leitor de tela. Os campos de data e hora seguem a localidade do navegador. O aviso das 6 horas, que aparecia duplicado ao enviar uma nova reserva, foi corrigido depois dessa rodada.
+
+> **Histórico anterior (`feature/salas`):** Os tipos de sala utilizam uma lista fixa pré-cadastrada (sem CRUD de tipos) e o requisito **RF10** (consulta de disponibilidade de sala para reservas) **não foi implementado** nesta entrega (ficando para o módulo de reservas, junto com RF11–RF18 e RF34), assim como inscrições, notificações e **RF26–RF28**. A imagem Docker desta entrega foi construída e testada com o roteiro de telas: regressão com 52 de 53 casos conforme o esperado (exceção conhecida do usuário inativado), salas com os três perfis, sem bloqueadores. Os dois ajustes cosméticos encontrados (acento em "Localização" na validação e colunas Nome e E-mail espremidas em Solicitações) foram corrigidos depois dessa rodada. A validação local foi feita com `dotnet test` (167/167 testes passando em 3 execuções após as correções, com PostgreSQL local; migration `Salas` aplicada, revertida e reaplicada em banco descartável) e com o roteiro de telas em ambiente de desenvolvimento (53 casos de regressão, 52 conforme o esperado — mantendo a exceção conhecida de usuário inativado — além dos cenários de salas e responsividade em 390px, antes das últimas correções de UI/UX).
 
 > **Histórico anterior (`feature/usuarios-perfis`):** Os requisitos **RF26–RF28** (recuperação de senha, exclusão da própria conta e exclusão de usuário pelo administrador), bem como os módulos de salas, reservas, inscrições e notificações, **não foram implementados** naquela entrega. As imagens Docker (`backend/Dockerfile`, `frontend/Dockerfile` e `docker-compose.yml`) daquela etapa foram construídas e validadas localmente com o roteiro de telas (53 casos, 52 conforme o esperado; a exceção é que um usuário inativado só é desconectado ao recarregar a página ou chamar a API).
 
 ### Adicionado
+
+#### Backend — Reservas (`backend/Uam.Api` — `feature/reservas`)
+- **Modelo de dados, fuso e migration (`Reservas`)**:
+  - Entidades `TipoAtividade` (tabela `tipo_atividade`, índice único `ux_tipo_atividade_nome`, seed fixo: `Aula`, `Workshop`, `Monitoria`) e `Reserva` (tabela `reserva`, restrições `ck_reserva_horario`, `ck_reserva_limite`, `ck_reserva_status`), além de `Relogio` no fuso fixo `America/Sao_Paulo` com `TimeProvider` substituível nos testes (`ApiFactory.Tempo`).
+  - Migration `20261204155804_Reservas` com extensão `btree_gist` e *exclusion constraints* `ex_reserva_sala` e `ex_reserva_professor` impedindo sobreposição de reservas `CONFIRMADA` sob concorrência (intervalo `[início, fim)`, permitindo horários encostados).
+- **RF10 e RF18 — Disponibilidade e agenda (`SalasController`)**:
+  - `GET /api/salas/disponibilidade` (`PROFESSOR`, `ADMIN`): lista salas ativas sem reserva confirmada no período (`data`, `horaInicio`, `horaFim`, filtros opcionais `tipoSalaId`, `capacidadeMinima` e `ignorarReservaId`).
+  - `GET /api/salas/{id}/agenda?data=` (`PROFESSOR`, `ADMIN`): retorna reservas confirmadas da sala na data ordenadas por horário de início.
+- **RF11–RF17 e RF34 — Reservas e tipos de atividade (`ReservasController`, `TiposAtividadeController`)**:
+  - `GET /api/tipos-atividade` (autenticado).
+  - `POST /api/reservas` (`PROFESSOR`): valida sala ativa, tipo de atividade, horários sem segundos, `horaFim > horaInicio`, limite entre `1` e capacidade da sala, início futuro e antecedência de 6h no mesmo dia; serializa concorrência com *advisory lock* por professor (`pg_advisory_xact_lock`) e trava de linha da sala (`FOR NO KEY UPDATE`).
+  - `PUT /api/reservas/{id}` (`PROFESSOR` responsável): alteração sem antecedência de 6h, mantendo data/início quando em andamento, bloqueando reservas canceladas/encerradas e com controle otimista via `atualizadoEm` (`409`).
+  - `POST /api/reservas/{id}/cancelar` (`PROFESSOR` responsável ou `ADMIN`): cancelamento idempotente por status (`CANCELADA`), recusando reservas encerradas (`409`).
+  - `GET /api/reservas/{id}` (`PROFESSOR`, `ADMIN`) e `GET /api/reservas/minhas` (`PROFESSOR`, filtros `de`, `ate`, `status` e `salaId`).
+- **Previsão e reflexo em salas e usuários (`SalasController`, `UsuariosController`)**:
+  - `GET /api/salas/{id}/desativacao` e `GET /api/usuarios/{id}/desativacao` (`ADMIN`) informam quantas reservas futuras seriam canceladas.
+  - `POST /api/salas/{id}/desativar` e `PUT /api/usuarios/{id}` (ao inativar ou mudar perfil de professor) cancelam apenas reservas futuras na mesma transação, retornando `reservasCanceladas` (`SalaDesativadaResponse`, `UsuarioAtualizadoResponse`).
+  - `PUT /api/salas/{id}` bloqueia com `409 Conflict` a redução de capacidade abaixo do limite de reservas futuras confirmadas, listando as impeditivas.
+
+#### Frontend — Reservas (`frontend/` — `feature/reservas`)
+- **Navegação e telas (`/reservas`, `/disponibilidade`, `/agenda`)**:
+  - Menu e atalhos na inicial (`Sessao.tsx`, `app/page.tsx`) para `Minhas reservas` e `Disponibilidade` (`PROFESSOR`) e `Agenda` (`PROFESSOR` e `ADMIN`), protegidos por `RequerPerfil`; selos `CONFIRMADA`/`CANCELADA` (`Estados.tsx`) e utilitários de fuso/horário (`lib/datas.ts`, `lib/api.ts`).
+  - Telas de criação/edição/cancelamento e filtros (`app/reservas/page.tsx`), busca de salas livres com atalho `Reservar` respeitando antecedência de 6h (`app/disponibilidade/page.tsx`) e agenda diária por sala com cancelamento pelo admin ou dono (`app/agenda/page.tsx`).
+- **Componentes e confirmações (`Confirmacao.tsx`, `FormularioReserva.tsx`, `Reservas.tsx`, `salas/page.tsx`, `usuarios/page.tsx`)**:
+  - Diálogo modal nativo (`Confirmacao`) ao cancelar reserva, desativar sala e inativar/alterar perfil de professor com reservas futuras, informando a quantidade afetada.
+
+#### Testes — Reservas (`backend/Uam.Tests` — `feature/reservas`)
+- Testes de integração em `ReservasTests` e `ReservasCoberturaTests` cobrindo autorização (`401`/`403`), `404`, limites/`Trim`, regra das 6h no fuso `America/Sao_Paulo`, conflitos e concorrência na criação/edição, cancelamento, reserva em andamento em sala desativada (`409`), deadlock em troca cruzada (`409`), filtros de `minhas`/agenda/disponibilidade, bloqueio de redução de capacidade, cancelamento de futuras ao desativar sala ou inativar/rebaixar professor e restrições do banco.
 
 #### Backend — Salas (`backend/Uam.Api` — `feature/salas`)
 - **Modelo de dados e migration (`Salas`)**:
@@ -75,6 +105,9 @@ Entrega referente ao módulo de **Salas (RF06–RF09, RF32)**, correções e **n
 - `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile` (com `ARG BACKEND_URL`), `frontend/.dockerignore`, `backend/dotnet-tools.json` e `.gitignore`.
 
 ### Alterado
+- **`SalasController.cs` e `UsuariosController.cs` (`feature/reservas`)**: integrados a `Relogio` e às travas transacionais para validar capacidade contra reservas futuras e cancelar reservas futuras ao desativar sala ou inativar/rebaixar professor.
+- **`README.md` (`feature/reservas`)**: documentadas as rotas de reservas, disponibilidade, agenda, tipos de atividade e previsão de desativação (`RF10–RF18`, `RF34`), o campo `atualizadoEm` em `PUT /api/reservas/{id}` e as regras de reservas.
+- **`frontend/app/globals.css` (`feature/reservas`)**: adicionados estilos de `textarea`, campo `.inteiro`, diálogo modal (`dialog`), `.quando`, `.descricao` e `.quebra`.
 - **UI/UX das telas existentes (`frontend/`)**:
   - Início (`app/page.tsx`): título padronizado e cartões de atalho para `Salas`, `Solicitações` e `Usuários` conforme o perfil do usuário.
   - Login e Cadastro (`app/login/page.tsx`, `app/cadastro/page.tsx`): formulários em painel estreito (`.painel.estreito`), destaque de aviso de sessão encerrada (`.aviso`) e textos de carregamento nos botões (`Entrando…`, `Enviando…`).
@@ -83,6 +116,11 @@ Entrega referente ao módulo de **Salas (RF06–RF09, RF32)**, correções e **n
 - **`README.md`**: adicionadas as rotas de tipos de sala e salas (`RF06–RF09`, `RF32`) e atualizada a nota de concorrência (`atualizadoEm`) para incluir `PUT /api/salas/{id}`, além das instruções iniciais de Docker Compose, desenvolvimento local, credenciais padrão de desenvolvimento do administrador base, tabela de variáveis de ambiente, rotas `RF01–RF05` e comandos de verificação e migrations.
 
 ### Corrigido
+- **Filtro de salas em Minhas reservas (`app/reservas/page.tsx` — `P2-1`)**: incluídas no filtro as salas desativadas em que o professor possui reservas.
+- **Reserva em andamento em sala desativada (`ReservasController.cs`, `Contracts/Reservas.cs`, `components/Reservas.tsx` — `P2-2`)**: bloqueada a alteração no backend (`409`) com retorno de `salaAtiva` e ocultação do botão `Editar` na tela com explicação ao usuário.
+- **Deadlock em troca cruzada de salas (`ReservasController.cs`, `Data/DbErrors.cs` — `P3-1`)**: erro de deadlock do PostgreSQL tratado e retornado como `409 Conflict` em vez de `500`.
+- **Parâmetros da disponibilidade em Minhas reservas (`app/reservas/page.tsx` — `P3-2`)**: query string limpa após leitura inicial para não reabrir o formulário ao recarregar a página.
+- **Acessibilidade, tabela e documentação (`Confirmacao.tsx`, `Reservas.tsx`, `README.md` — `R-A1`, `R-A3`, `P3-3`)**: restaurado o foco para o botão de origem ao fechar diálogos de confirmação, aplicada largura mínima (`.nome`) na coluna `Sala` em Minhas reservas e ajustada a pontuação no `README.md`.
 - **Formulários (`app/salas`, `app/usuarios`)**: cadastro e edição passam a ocupar a largura do conteúdo, em duas colunas no desktop e uma no celular.
 - **Edição de usuários**: concluir ou falhar um salvamento não fecha nem substitui o formulário aberto de outro usuário, e o foco volta ao botão de origem.
 - **Concorrência em edição de salas (`SalasController.cs`, `AppDbContext.cs`)**: configurado `Sala.AtualizadoEm` como token de concorrência no EF Core (`IsConcurrencyToken`) e comparação em microssegundos no `PUT /api/salas/{id}`, evitando que edições simultâneas da mesma versão se sobrescrevam silenciosamente (achado `S-A1`).

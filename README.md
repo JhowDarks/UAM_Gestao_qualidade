@@ -51,7 +51,7 @@ O `docker-compose.yml` não publica a porta 5432; para desenvolver ou rodar os t
 
 ## Desenvolvimento local
 
-Implementado até aqui: cadastro, aprovação de perfil, login, gerenciamento de usuários e controle de acesso (RF01 a RF05).
+Implementado até aqui: usuários e perfis (RF01 a RF05), salas (RF06 a RF09 e RF32) e reservas (RF10 a RF18 e RF34).
 
 Pré-requisitos: .NET SDK 10 com o ASP.NET Core (runtime e targeting pack), Node.js 24 ou superior e Docker (para o PostgreSQL).
 
@@ -99,12 +99,30 @@ Os padrões de desenvolvimento ficam em `backend/Uam.Api/appsettings.Development
 | `GET /api/auth/me` | autenticado | RF03 |
 | `GET /api/solicitacoes`, `POST /api/solicitacoes/{id}/aprovar` e `/rejeitar` | ADMIN | RF02 |
 | `GET /api/usuarios`, `GET` e `PUT /api/usuarios/{id}` | ADMIN | RF04 |
+| `GET /api/usuarios/{id}/desativacao` (reservas que seriam canceladas) | ADMIN | RF04 |
 | `GET /api/tipos-sala` | autenticado | RF06, RF32 |
 | `GET /api/salas` (filtros `nome`, `tipoSalaId`, `capacidadeMinima`, `ativa`), `GET /api/salas/{id}` | autenticado (não ADMIN vê só as ativas) | RF09, RF32 |
 | `POST /api/salas`, `PUT /api/salas/{id}` | ADMIN | RF06, RF07 |
+| `GET /api/salas/{id}/desativacao` (reservas que seriam canceladas) | ADMIN | RF08 |
 | `POST /api/salas/{id}/desativar` e `/reativar` | ADMIN | RF08 |
+| `GET /api/salas/disponibilidade` (`data`, `horaInicio`, `horaFim`; opcionais `tipoSalaId`, `capacidadeMinima`, `ignorarReservaId`) | PROFESSOR, ADMIN | RF10 |
+| `GET /api/salas/{id}/agenda?data=` | PROFESSOR, ADMIN | RF18 |
+| `GET /api/tipos-atividade` | autenticado | RF11 |
+| `POST /api/reservas` | PROFESSOR | RF11–RF14 |
+| `GET /api/reservas/{id}` | PROFESSOR, ADMIN | RF17, RF18 |
+| `PUT /api/reservas/{id}` | PROFESSOR responsável | RF15 |
+| `POST /api/reservas/{id}/cancelar` | PROFESSOR responsável, ADMIN | RF16 |
+| `GET /api/reservas/minhas` (filtros `de`, `ate`, `status`, `salaId`) | PROFESSOR | RF17, RF34 |
 
-No `PUT /api/salas/{id}` e no `PUT /api/usuarios/{id}`, o campo opcional `atualizadoEm` (o valor lido na consulta) faz a API responder 409 se o registro tiver sido alterado nesse intervalo.
+No `PUT /api/salas/{id}`, no `PUT /api/usuarios/{id}` e no `PUT /api/reservas/{id}`, o campo opcional `atualizadoEm` (o valor lido na consulta) faz a API responder 409 se o registro tiver sido alterado nesse intervalo.
+
+Regras de reservas (datas e horários no fuso America/Sao_Paulo):
+
+- Não há sobreposição de sala nem de professor entre reservas confirmadas; encostar um horário no outro é permitido.
+- Para criar uma reserva no mesmo dia, o início deve ser pelo menos 6 horas depois de agora. A antecedência não vale na alteração.
+- Desativar uma sala, ou inativar ou mudar o perfil de um professor, cancela as reservas futuras correspondentes; a em andamento e as passadas permanecem.
+- Uma reserva em andamento em sala desativada não pode ser alterada, somente cancelada (409).
+- A capacidade de uma sala não pode ser reduzida abaixo do limite de uma reserva futura (409).
 
 ### Verificação
 

@@ -12,7 +12,7 @@ namespace Uam.Api.Controllers;
 [ApiController]
 [Route("api/usuarios")]
 [Authorize(Roles = Perfis.Admin)]
-public class UsuariosController(AppDbContext db) : ControllerBase
+public class UsuariosController(AppDbContext db, Relogio relogio) : ControllerBase
 {
     /// <summary>Chave do advisory lock do PostgreSQL que serializa as edições de usuários.</summary>
     private const long TravaEdicaoUsuarios = 0x55414D01;
@@ -43,8 +43,22 @@ public class UsuariosController(AppDbContext db) : ControllerBase
         return usuario is null ? NaoEncontrado() : UsuarioResponse.De(usuario);
     }
 
+    /// <summary>Para a confirmação antes de inativar ou mudar o perfil de um professor.</summary>
+    [HttpGet("{id:int}/desativacao")]
+    public async Task<ActionResult<DesativacaoResponse>> PreverDesativacao(int id)
+    {
+        if (!await db.Usuarios.AnyAsync(u => u.Id == id))
+            return NaoEncontrado();
+
+        return new DesativacaoResponse(await db.Reservas.Futuras(relogio.AgoraLocal).CountAsync(r => r.ProfessorId == id));
+    }
+
+    /// <summary>
+    /// Inativar ou mudar o perfil de um professor cancela, na mesma transação, as reservas futuras dele
+    /// (a em andamento e as passadas permanecem).
+    /// </summary>
     [HttpPut("{id:int}")]
-    public async Task<ActionResult<UsuarioResponse>> Atualizar(int id, AtualizarUsuarioRequest request)
+    public async Task<ActionResult<UsuarioAtualizadoResponse>> Atualizar(int id, AtualizarUsuarioRequest request)
     {
         // Uma edição por vez (vale entre instâncias; liberada no fim da transação). Tudo é lido depois da trava.
         await using var transacao = await db.Database.BeginTransactionAsync();
@@ -79,15 +93,25 @@ public class UsuariosController(AppDbContext db) : ControllerBase
         if (await db.Usuarios.AnyAsync(u => u.Email == email && u.Id != id))
             return EmailEmUso();
 
+        var deixaDeLecionar = usuario.Perfil == Perfil.PROFESSOR && (perfil != usuario.Perfil || status != usuario.Status)
+            && (perfil != Perfil.PROFESSOR || status != StatusUsuario.ATIVO);
+        // Espera as reservas em gravação e barra as próximas até o commit.
+        if (deixaDeLecionar)
+            await db.TravarAgendaProfessor(id);
+
         usuario.Nome = request.Nome.Trim();
         usuario.Email = email;
         usuario.Perfil = perfil;
         usuario.Status = status;
         usuario.AtualizadoEm = DateTime.UtcNow;
 
+        var canceladas = 0;
         try
         {
             await db.SaveChangesAsync();
+            if (deixaDeLecionar)
+                canceladas = await db.Reservas.Futuras(relogio.AgoraLocal).Where(r => r.ProfessorId == id)
+                    .CancelarTodas(relogio.AgoraUtc);
             await transacao.CommitAsync();
         }
         catch (DbUpdateException ex) when (ex.IsEmailDuplicado())
@@ -95,7 +119,8 @@ public class UsuariosController(AppDbContext db) : ControllerBase
             return EmailEmUso();
         }
 
-        return UsuarioResponse.De(usuario);
+        return new UsuarioAtualizadoResponse(usuario.Id, usuario.Nome, usuario.Email, usuario.Perfil, usuario.Status,
+            usuario.CriadoEm, usuario.AtualizadoEm, canceladas);
     }
 
     // Precisão do timestamp no PostgreSQL.

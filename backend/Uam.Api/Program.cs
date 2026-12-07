@@ -25,6 +25,8 @@ builder.Services.AddOptions<JwtOptions>()
 builder.Services.AddOptions<AdminOptions>().BindConfiguration("Admin");
 
 builder.Services.AddSingleton<TokenService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<Relogio>();
 builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
