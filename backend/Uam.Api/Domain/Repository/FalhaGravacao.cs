@@ -11,4 +11,5 @@ public enum FalhaGravacao
     ConflitoProfessor,
     Deadlock,
     InscricaoDuplicada,
+    PedidoSenhaDuplicado,
 }

@@ -6,7 +6,8 @@
 erDiagram
     USUARIO ||--o{ SOLICITACAO_PERFIL : "faz"
     USUARIO |o--o{ SOLICITACAO_PERFIL : "analisa (admin)"
-    USUARIO ||--o{ TOKEN_RECUPERACAO_SENHA : "solicita"
+    USUARIO ||--o{ PEDIDO_RECUPERACAO_SENHA : "solicita"
+    USUARIO |o--o{ PEDIDO_RECUPERACAO_SENHA : "atende (admin)"
     USUARIO ||--o{ RESERVA : "é responsável (professor)"
     USUARIO ||--o{ INSCRICAO : "realiza"
     USUARIO ||--o{ NOTIFICACAO : "recebe"
@@ -41,13 +42,12 @@ erDiagram
         datetime analisado_em "nullable"
     }
 
-    TOKEN_RECUPERACAO_SENHA {
+    PEDIDO_RECUPERACAO_SENHA {
         int id PK
         int usuario_id FK
-        string token_hash UK
-        datetime expira_em
-        datetime usado_em "nullable"
-        datetime criado_em
+        int atendido_por_id FK "nullable, admin"
+        datetime solicitado_em
+        datetime atendido_em "nullable"
     }
 
     TIPO_SALA {
@@ -116,7 +116,7 @@ erDiagram
 |---|---|---|
 | USUARIO | Conta de acesso. O campo `perfil` inicia como `PENDENTE` e só muda após aprovação. Exclusão lógica preserva histórico de reservas e inscrições. | RF01, RF03, RF04, RF05, RF27, RF28 |
 | SOLICITACAO_PERFIL | Pedido de perfil (aluno/professor) feito no cadastro, com decisão do administrador. Mantém o histórico de aprovações. | RF01, RF02 |
-| TOKEN_RECUPERACAO_SENHA | Token de uso único e com validade, enviado por e-mail. | RF26 |
+| PEDIDO_RECUPERACAO_SENHA | Pedido de nova senha registrado por conta ativa, atendido por um administrador (no máximo 1 pendente por usuário). | RF26 |
 | TIPO_SALA | Domínio de tipos de sala. | RF06, RF32 |
 | SALA | Espaço físico reservável. `ativa = false` bloqueia novas reservas. | RF06–RF10, RF18, RF32 |
 | TIPO_ATIVIDADE | Domínio de tipos de atividade, usado no filtro de reservas. | RF11, RF33 |
@@ -127,7 +127,7 @@ erDiagram
 ## 3. Cardinalidades
 
 - Usuário 1:N Solicitação de perfil. Um admin analisa 0..N solicitações.
-- Usuário 1:N Token de recuperação.
+- Usuário 1:N Pedido de recuperação de senha. Um admin atende 0..N pedidos.
 - Tipo de sala 1:N Sala.
 - Tipo de atividade 1:N Reserva.
 - Sala 1:N Reserva.
@@ -159,7 +159,7 @@ Regras que o esquema sozinho não garante e que devem ser tratadas na aplicaçã
 
 1. **Perfil como enum em USUARIO**: cada usuário tem um único perfil ativo, o que atende os requisitos. Uma tabela de papéis só se justifica se um usuário puder acumular perfis.
 2. **SOLICITACAO_PERFIL separada**: RF02 exige aprovar ou rejeitar, e isso é um evento com autor, data e resultado. Guardar só um flag em USUARIO perderia esse histórico.
-3. **Exclusão lógica de usuário e cancelamento por status**: reservas e inscrições canceladas continuam consultáveis (RF34 filtra por status). Para atender RF27/RF28 e LGPD, os dados pessoais podem ser anonimizados quando `status = EXCLUIDO`.
+3. **Exclusão lógica de usuário e cancelamento por status**: reservas e inscrições canceladas continuam consultáveis (RF34 filtra por status). Na exclusão (RF27/RF28), aplica-se apenas a marcação lógica (`status = EXCLUIDO` e `excluido_em`), sem anonimizar nem apagar dados (nome, e-mail e `senha_hash` permanecem no registro, mantendo o e-mail ocupado e o histórico preservado), cancelando em cascata as reservas e inscrições futuras do usuário.
 4. **Data e horário em RESERVA** (`data`, `hora_inicio`, `hora_fim`): os requisitos falam em "data e horário" sem definir períodos fixos. Se a instituição usar turnos ou slots padronizados, crie a entidade `PERIODO` e substitua `hora_inicio`/`hora_fim` por `periodo_id`.
 5. **TIPO_SALA e TIPO_ATIVIDADE como tabelas de domínio**: permitem que o admin adicione tipos sem alterar o código. Os requisitos não definem se esses tipos são fixos. Se forem, troque por enums.
 6. **Conflito de horário do usuário (RF22)** deve considerar também as reservas em que o professor é responsável, não só as inscrições.

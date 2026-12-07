@@ -32,4 +32,6 @@ public interface IInscricaoRepository
     /// <summary>Inscritos ativos nas reservas futuras da sala (os que a desativação cancelaria e avisaria).</summary>
     Task<int> ContarAtivasDeReservasFuturasDaSalaAsync(int salaId, DateTime agoraLocal);
     Task<int> ContarAtivasDeReservasFuturasDoProfessorAsync(int professorId, DateTime agoraLocal);
+    /// <summary>Inscrições do próprio usuário que <see cref="CancelarFuturasDoUsuarioAsync"/> cancelaria.</summary>
+    Task<int> ContarFuturasDoUsuarioAsync(int usuarioId, DateTime agoraLocal);
 }
