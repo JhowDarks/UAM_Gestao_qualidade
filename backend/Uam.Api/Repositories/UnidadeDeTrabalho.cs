@@ -31,6 +31,7 @@ public sealed class UnidadeDeTrabalho(AppDbContext db) : IUnidadeDeTrabalho
         DbUpdateException e when e.IsNomeSalaDuplicado() => FalhaGravacao.NomeSalaDuplicado,
         DbUpdateException e when e.IsConflitoDeSala() => FalhaGravacao.ConflitoSala,
         DbUpdateException e when e.IsConflitoDeProfessor() => FalhaGravacao.ConflitoProfessor,
+        DbUpdateException e when e.IsInscricaoDuplicada() => FalhaGravacao.InscricaoDuplicada,
         _ when ex.IsDeadlock() => FalhaGravacao.Deadlock,
         _ => null,
     };

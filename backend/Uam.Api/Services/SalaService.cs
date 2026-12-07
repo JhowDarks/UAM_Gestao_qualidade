@@ -10,7 +10,8 @@ namespace Uam.Api.Services;
 
 /// <summary>RF06–RF10, RF18 e RF32: salas.</summary>
 public sealed class SalaService(
-    ISalaRepository salas, IReservaRepository reservas, IUnidadeDeTrabalho unidade, Relogio relogio) : ISalaService
+    ISalaRepository salas, IReservaRepository reservas, IInscricaoRepository inscricoes, IUnidadeDeTrabalho unidade,
+    Relogio relogio) : ISalaService
 {
     /// <summary>Quem não é administrador vê somente salas ativas; o filtro <c>ativa</c> é ignorado.</summary>
     public async Task<List<SalaResponse>> ListarAsync(string? nome, int? tipoSalaId, int? capacidadeMinima, bool? ativa, bool admin) =>
@@ -42,7 +43,8 @@ public sealed class SalaService(
 
         var lista = await reservas.ListarConfirmadasDaSalaAsync(id, data);
         var agora = relogio.AgoraLocal;
-        return lista.Select(r => ReservaResponse.De(r, agora)).ToList();
+        var inscritos = await inscricoes.ContarAtivasPorReservaAsync(lista.Select(r => r.Id).ToList());
+        return lista.Select(r => ReservaResponse.De(r, agora, inscritos.GetValueOrDefault(r.Id))).ToList();
     }
 
     /// <summary>Quantas reservas a desativação cancelaria agora (para a confirmação na tela).</summary>
@@ -108,6 +110,8 @@ public sealed class SalaService(
         {
             // Lido depois da trava: o pedido pode ter esperado outra transação.
             canceladas = await reservas.CancelarFuturasDaSalaAsync(id, relogio.AgoraLocal, relogio.AgoraUtc);
+            // Depois das reservas: pega também a inscrição gravada enquanto o cancelamento esperava a trava.
+            await inscricoes.CancelarAtivasDeReservasCanceladasDaSalaAsync(id, relogio.AgoraUtc);
         }
         await transacao.CommitAsync();
 

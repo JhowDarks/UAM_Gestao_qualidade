@@ -8,11 +8,12 @@ using Uam.Api.Domain.Service;
 namespace Uam.Api.Services;
 
 /// <summary>
-/// RF11–RF17 e RF34. Quem grava trava, sempre nesta ordem: o professor, a linha da sala e a linha da reserva.
+/// RF11–RF17 e RF34. Quem grava trava, sempre nesta ordem: o professor, as inscrições dele, a linha da sala e a linha da reserva.
 /// Isso serializa os pedidos concorrentes; as exclusion constraints do banco garantem que não haja sobreposição.
 /// </summary>
 public sealed class ReservaService(
-    IReservaRepository reservas, ISalaRepository salas, IUsuarioRepository usuarios, IUnidadeDeTrabalho unidade, Relogio relogio)
+    IReservaRepository reservas, ISalaRepository salas, IUsuarioRepository usuarios, IInscricaoRepository inscricoes,
+    IUnidadeDeTrabalho unidade, Relogio relogio)
     : IReservaService
 {
     private const string SemPerfil = "Você não é mais um professor ativo.";
@@ -24,6 +25,7 @@ public sealed class ReservaService(
     {
         await using var transacao = await unidade.IniciarTransacaoAsync(IsolationLevel.ReadCommitted);
         await reservas.TravarAgendaProfessorAsync(professorId);
+        await inscricoes.TravarDoUsuarioAsync(professorId);
         // O token foi validado antes da trava: o professor pode ter sido inativado ou rebaixado enquanto esperava.
         if (!await usuarios.EhProfessorAtivoAsync(professorId))
             return Erro.Proibido(SemPerfil);
@@ -32,6 +34,9 @@ public sealed class ReservaService(
         var agora = relogio.AgoraUtc;
         var reserva = new Reserva { Nome = "", Descricao = "", ProfessorId = professorId, CriadoEm = agora };
         var erro = await Preencher(reserva, request, sala, emAndamento: false);
+        if (erro is not null)
+            return erro;
+        erro = await ConflitoComInscricao(professorId, reserva);
         if (erro is not null)
             return erro;
 
@@ -52,6 +57,7 @@ public sealed class ReservaService(
     {
         await using var transacao = await unidade.IniciarTransacaoAsync(IsolationLevel.ReadCommitted);
         await reservas.TravarAgendaProfessorAsync(professorId);
+        await inscricoes.TravarDoUsuarioAsync(professorId);
         if (!await usuarios.EhProfessorAtivoAsync(professorId))
             return Erro.Proibido(SemPerfil);
         var sala = await salas.TravarEObterAsync(request.SalaId!.Value);
@@ -71,7 +77,13 @@ public sealed class ReservaService(
         if (request.AtualizadoEm is { } lido && Microssegundos(lido) != Microssegundos(reserva.AtualizadoEm))
             return Erro.Conflito("A reserva foi alterada por outra pessoa. Recarregue os dados e tente novamente.");
 
-        var erro = await Preencher(reserva, request, sala, reserva.Iniciada(agoraLocal));
+        var erro = await ValidarInscricoes(reserva, request);
+        if (erro is not null)
+            return erro;
+        erro = await Preencher(reserva, request, sala, reserva.Iniciada(agoraLocal));
+        if (erro is not null)
+            return erro;
+        erro = await ConflitoComInscricao(professorId, reserva);
         if (erro is not null)
             return erro;
 
@@ -103,6 +115,8 @@ public sealed class ReservaService(
             reserva.CanceladaEm = agora;
             reserva.AtualizadoEm = agora;
             await unidade.SalvarAsync();
+            // A linha da reserva está travada: ninguém se inscreve entre o cancelamento e este UPDATE.
+            await inscricoes.CancelarAtivasDaReservaAsync(id, agora);
             await transacao.CommitAsync();
         }
 
@@ -112,7 +126,9 @@ public sealed class ReservaService(
     public async Task<Resultado<ReservaResponse>> ObterAsync(int id)
     {
         var reserva = await reservas.ObterComDetalhesAsync(id);
-        return reserva is null ? NaoEncontrada : ReservaResponse.De(reserva, relogio.AgoraLocal);
+        return reserva is null
+            ? NaoEncontrada
+            : ReservaResponse.De(reserva, relogio.AgoraLocal, await inscricoes.ContarAtivasAsync(id));
     }
 
     /// <summary>RF17 e RF34. O período é inclusivo e cada limite é opcional.</summary>
@@ -124,7 +140,8 @@ public sealed class ReservaService(
 
         var lista = await reservas.ListarDoProfessorAsync(professorId, de, ate, status, salaId);
         var agora = relogio.AgoraLocal;
-        return lista.Select(r => ReservaResponse.De(r, agora)).ToList();
+        var inscritos = await inscricoes.ContarAtivasPorReservaAsync(lista.Select(r => r.Id).ToList());
+        return lista.Select(r => ReservaResponse.De(r, agora, inscritos.GetValueOrDefault(r.Id))).ToList();
     }
 
     public Task<List<TipoAtividadeResponse>> ListarTiposAtividadeAsync() => reservas.ListarTiposAtividadeAsync();
@@ -175,6 +192,25 @@ public sealed class ReservaService(
         return null;
     }
 
+    /// <summary>Regra 8: com inscrições ativas, data e horários ficam fixos e o limite não cai abaixo delas.</summary>
+    private async Task<Erro?> ValidarInscricoes(Reserva reserva, ReservaRequest request)
+    {
+        var ativas = await inscricoes.ContarAtivasAsync(reserva.Id);
+        if (ativas == 0)
+            return null;
+        if (request.Data != reserva.Data || request.HoraInicio != reserva.HoraInicio || request.HoraFim != reserva.HoraFim)
+            return Erro.Conflito($"A reserva tem {ativas} inscrição(ões) ativa(s): a data e os horários não podem ser alterados.");
+        if (request.LimiteParticipantes < ativas)
+            return Erro.Conflito($"O limite de participantes não pode ser menor que o número de inscrições ativas ({ativas}).");
+        return null;
+    }
+
+    /// <summary>Regra 5: o professor não pode ter uma reserva sobre um horário em que está inscrito.</summary>
+    private async Task<Erro?> ConflitoComInscricao(int professorId, Reserva reserva) =>
+        await inscricoes.ObterConflitoComoInscritoAsync(professorId, reserva.Data, reserva.HoraInicio, reserva.HoraFim) is { } c
+            ? Erro.Conflito(InscricaoService.MensagemConflito(c))
+            : null;
+
     private async Task<Erro?> Salvar() =>
         // Deadlock, ex.: duas reservas trocando de sala entre si; a exclusion constraint faz uma esperar a outra.
         await unidade.SalvarAsync(FalhaGravacao.ConflitoSala, FalhaGravacao.ConflitoProfessor, FalhaGravacao.Deadlock) switch
@@ -188,7 +224,7 @@ public sealed class ReservaService(
     private async Task<ReservaResponse> Resposta(int id) =>
         ReservaResponse.De(
             await reservas.ObterComDetalhesAsync(id) ?? throw new InvalidOperationException("Reserva não encontrada."),
-            relogio.AgoraLocal);
+            relogio.AgoraLocal, await inscricoes.ContarAtivasAsync(id));
 
     // Precisão do timestamp no PostgreSQL.
     private static long Microssegundos(DateTime data) => data.ToUniversalTime().Ticks / TimeSpan.TicksPerMicrosecond;

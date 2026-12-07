@@ -8,10 +8,15 @@ namespace Uam.Api.Services;
 
 /// <summary>RF04: consulta e gerenciamento de usuários.</summary>
 public sealed class UsuarioService(
-    IUsuarioRepository usuarios, IReservaRepository reservas, IUnidadeDeTrabalho unidade, Relogio relogio) : IUsuarioService
+    IUsuarioRepository usuarios, IReservaRepository reservas, IInscricaoRepository inscricoes, IUnidadeDeTrabalho unidade,
+    Relogio relogio) : IUsuarioService
 {
     public async Task<List<UsuarioResponse>> ListarAsync(string? busca, Perfil? perfil, StatusUsuario? status) =>
         (await usuarios.ListarAsync(busca, perfil, status)).Select(UsuarioResponse.De).ToList();
+
+    /// <summary>Filtro das reservas disponíveis: só id e nome, para qualquer usuário logado.</summary>
+    public async Task<List<ProfessorResumoResponse>> ListarProfessoresAsync() =>
+        (await usuarios.ListarProfessoresAtivosAsync()).Select(u => new ProfessorResumoResponse(u.Id, u.Nome)).ToList();
 
     public async Task<Resultado<UsuarioResponse>> ObterAsync(int id)
     {
@@ -70,6 +75,8 @@ public sealed class UsuarioService(
         // Espera as reservas em gravação e barra as próximas até o commit.
         if (deixaDeLecionar)
             await reservas.TravarAgendaProfessorAsync(id);
+        // Serializa com quem se inscreve ou cria reservas como este usuário; vem depois da agenda (ordem das travas).
+        await inscricoes.TravarDoUsuarioAsync(id);
 
         usuario.Nome = request.Nome.Trim();
         usuario.Email = email;
@@ -81,7 +88,13 @@ public sealed class UsuarioService(
         if (await unidade.SalvarAsync(FalhaGravacao.EmailDuplicado) == FalhaGravacao.EmailDuplicado)
             return EmailEmUso;
         if (deixaDeLecionar)
+        {
             canceladas = await reservas.CancelarFuturasDoProfessorAsync(id, relogio.AgoraLocal, relogio.AgoraUtc);
+            await inscricoes.CancelarAtivasDeReservasCanceladasDoProfessorAsync(id, relogio.AgoraUtc);
+        }
+        // Quem não pode mais se inscrever (inativo ou administrador) perde as inscrições futuras.
+        if (status != StatusUsuario.ATIVO || perfil is not (Perfil.ALUNO or Perfil.PROFESSOR))
+            await inscricoes.CancelarFuturasDoUsuarioAsync(id, relogio.AgoraLocal, relogio.AgoraUtc);
         await transacao.CommitAsync();
 
         return new UsuarioAtualizadoResponse(usuario.Id, usuario.Nome, usuario.Email, usuario.Perfil, usuario.Status,

@@ -62,6 +62,8 @@ export interface Reserva {
   horaInicio: string; // HH:mm
   horaFim: string;
   limiteParticipantes: number;
+  /** Inscrições ATIVAS (professor e admin). */
+  inscritos?: number;
   status: "CONFIRMADA" | "CANCELADA";
   /** Calculados pelo servidor (fuso America/Sao_Paulo). */
   iniciada: boolean;
@@ -69,6 +71,78 @@ export interface Reserva {
   criadoEm: string;
   atualizadoEm: string;
   canceladaEm: string | null;
+}
+
+export interface ReservaDisponivel {
+  id: number;
+  nome: string;
+  descricao: string;
+  tipoAtividadeId: number;
+  tipoAtividade: string;
+  salaId: number;
+  sala: string;
+  professorId: number;
+  professor: string;
+  data: string;
+  horaInicio: string;
+  horaFim: string;
+  limiteParticipantes: number;
+  inscritos: number;
+  vagas: number;
+  lotada: boolean;
+  /** O usuário logado tem inscrição ATIVA. */
+  inscrito: boolean;
+  inscricaoId: number | null;
+  /** O usuário logado é o professor da reserva. */
+  responsavel: boolean;
+}
+
+export interface PaginaReservas {
+  itens: ReservaDisponivel[];
+  total: number;
+  pagina: number;
+  tamanho: number;
+}
+
+export interface ProfessorResumo {
+  id: number;
+  nome: string;
+}
+
+export interface Inscricao {
+  id: number;
+  reservaId: number;
+  reservaNome: string;
+  tipoAtividade: string;
+  sala: string;
+  professor: string;
+  data: string;
+  horaInicio: string;
+  horaFim: string;
+  reservaStatus: "CONFIRMADA" | "CANCELADA";
+  status: "ATIVA" | "CANCELADA";
+  inscritoEm: string;
+  canceladaEm: string | null;
+  podeCancelar: boolean;
+  /** Hora local de São Paulo, sem fuso (yyyy-MM-ddTHH:mm:ss). */
+  cancelavelAte: string;
+}
+
+export interface Participante {
+  inscricaoId: number;
+  usuarioId: number;
+  nome: string;
+  email: string;
+  perfil: Perfil;
+  inscritoEm: string;
+}
+
+export interface Participantes {
+  reservaId: number;
+  limiteParticipantes: number;
+  total: number;
+  vagas: number;
+  participantes: Participante[];
 }
 
 const CHAVE_TOKEN = "uam.token";

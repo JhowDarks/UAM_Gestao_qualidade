@@ -46,8 +46,13 @@ MVC em camadas: **Controller → Serviço → Repositório → banco**.
 
 - [Histórias de usuário](Documentação/user_stories.md): os 34 requisitos funcionais (RF01 a RF34).
 - [Modelo entidade-relacionamento](Documentação/modelo_er.md): diagrama, entidades, cardinalidades e regras de integridade.
+- [Infraestrutura e CI/CD](Documentação/infraestrutura.md): fluxo de integração contínua, deploy nos ambientes, health check e backups.
 
 ## Como rodar
+
+Implementado até aqui: usuários e perfis (RF01 a RF05), salas (RF06 a RF09 e RF32), reservas (RF10 a RF18 e RF34) e inscrições e filtros (RF19 a RF25 e RF33).
+
+Pré-requisito: Docker com Compose v2.
 
 ### Tudo em Docker
 
@@ -55,31 +60,7 @@ MVC em camadas: **Controller → Serviço → Repositório → banco**.
 docker compose up --build
 ```
 
-Sobe o PostgreSQL, a API e o frontend em http://localhost:3000 (só o frontend é publicado; a API é acessada por ele em `/api`). As migrations e o administrador base são aplicados na inicialização. Credenciais e chave podem ser trocadas pelas variáveis `ADMIN_EMAIL`, `ADMIN_SENHA`, `ADMIN_NOME` e `JWT_KEY`; os padrões servem **apenas para uso local**. `docker compose down` para os serviços e `docker compose down -v` também apaga os dados.
-
-O `docker-compose.yml` não publica a porta 5432; para desenvolver ou rodar os testes, suba um PostgreSQL à parte (veja abaixo).
-
-## Desenvolvimento local
-
-Implementado até aqui: usuários e perfis (RF01 a RF05), salas (RF06 a RF09 e RF32) e reservas (RF10 a RF18 e RF34).
-
-Pré-requisitos: .NET SDK 10 com o ASP.NET Core (runtime e targeting pack), Node.js 24 ou superior e Docker (para o PostgreSQL).
-
-```sh
-# 1. PostgreSQL
-docker run -d --name uam-db -p 127.0.0.1:5432:5432 \
-  -e POSTGRES_USER=uam -e POSTGRES_PASSWORD=uam_dev -e POSTGRES_DB=uam_reservas \
-  postgres:17-alpine
-
-# 2. API em http://localhost:5080 (aplica as migrations e cria o administrador na inicialização)
-cd backend
-dotnet run --project Uam.Api
-
-# 3. Frontend em http://localhost:3000 (em outro terminal)
-cd frontend
-npm ci
-npm run dev
-```
+Sobe o PostgreSQL, a API e o frontend em http://localhost:3000 (só o frontend é publicado; a API é acessada por ele em `/api`). As migrations e o administrador base são aplicados na inicialização. `docker compose down` para os serviços e `docker compose down -v` também apaga os dados.
 
 ### Administrador base
 
@@ -87,18 +68,18 @@ npm run dev
 |---|---|
 | `admin@uam.local` | `Admin@123` |
 
-**Apenas para desenvolvimento local.** O administrador é criado na inicialização só se não houver nenhum administrador ativo (e o e-mail estiver livre); mudar o e-mail ou a senha configurados depois não altera contas já criadas.
+**Apenas para uso local.** O administrador é criado na inicialização só se não houver nenhum administrador ativo (e o e-mail estiver livre); mudar o e-mail ou a senha configurados depois não altera contas já criadas.
 
 ### Configuração
 
-Os padrões de desenvolvimento ficam em `backend/Uam.Api/appsettings.Development.json`. Fora do ambiente `Development` não há padrão: defina as variáveis.
+Os padrões do `docker-compose.yml` servem **apenas para uso local**. Em implantações fora desse padrão, defina as variáveis de ambiente explicitamente.
 
 | Variável | Uso |
 |---|---|
-| `ConnectionStrings__Default` | Conexão com o PostgreSQL |
-| `Jwt__Key` | Chave de assinatura do JWT (mínimo de 32 caracteres) |
-| `Admin__Email`, `Admin__Senha`, `Admin__Nome` | Administrador base |
-| `BACKEND_URL` | Endereço da API usado pelo frontend (padrão `http://localhost:5080`; lido no build) |
+| `JWT_KEY` | Chave de assinatura do JWT repassada para `Jwt__Key` (mínimo de 32 caracteres) |
+| `ADMIN_EMAIL`, `ADMIN_SENHA`, `ADMIN_NOME` | Credenciais e nome do administrador base repassados para `Admin__*` |
+| `ConnectionStrings__Default` | Conexão com o PostgreSQL (no Compose, aponta para o serviço `db`) |
+| `BACKEND_URL` | Endereço da API usado pelo frontend (no Docker é `http://backend:8080`, definido no `docker-compose.yml` para o build) |
 
 ### API
 
@@ -118,27 +99,36 @@ Os padrões de desenvolvimento ficam em `backend/Uam.Api/appsettings.Development
 | `GET /api/salas/disponibilidade` (`data`, `horaInicio`, `horaFim`; opcionais `tipoSalaId`, `capacidadeMinima`, `ignorarReservaId`) | PROFESSOR, ADMIN | RF10 |
 | `GET /api/salas/{id}/agenda?data=` | PROFESSOR, ADMIN | RF18 |
 | `GET /api/tipos-atividade` | autenticado | RF11 |
+| `GET /api/professores` | autenticado | RF33 |
 | `POST /api/reservas` | PROFESSOR | RF11–RF14 |
 | `GET /api/reservas/{id}` | PROFESSOR, ADMIN | RF17, RF18 |
 | `PUT /api/reservas/{id}` | PROFESSOR responsável | RF15 |
 | `POST /api/reservas/{id}/cancelar` | PROFESSOR responsável, ADMIN | RF16 |
 | `GET /api/reservas/minhas` (filtros `de`, `ate`, `status`, `salaId`) | PROFESSOR | RF17, RF34 |
+| `GET /api/reservas/disponiveis` (filtros `de`, `ate`, `tipoAtividadeId`, `professorId`, `somenteComVagas`, `pagina`, `tamanho`) | ALUNO, PROFESSOR | RF19, RF33 |
+| `POST /api/reservas/{id}/inscricoes` | ALUNO, PROFESSOR | RF20–RF22 |
+| `POST /api/inscricoes/{id}/cancelar` | ALUNO, PROFESSOR (próprio inscrito) | RF23 |
+| `GET /api/inscricoes/minhas` (filtros `de`, `ate`, `status`) | ALUNO, PROFESSOR | RF24 |
+| `GET /api/reservas/{id}/participantes` | PROFESSOR responsável, ADMIN | RF25 |
 
 No `PUT /api/salas/{id}`, no `PUT /api/usuarios/{id}` e no `PUT /api/reservas/{id}`, o campo opcional `atualizadoEm` (o valor lido na consulta) faz a API responder 409 se o registro tiver sido alterado nesse intervalo.
 
-Regras de reservas (datas e horários no fuso America/Sao_Paulo):
+Regras de reservas e inscrições (datas e horários no fuso America/Sao_Paulo):
 
 - Não há sobreposição de sala nem de professor entre reservas confirmadas; encostar um horário no outro é permitido.
 - Para criar uma reserva no mesmo dia, o início deve ser pelo menos 6 horas depois de agora. A antecedência não vale na alteração.
 - Desativar uma sala, ou inativar ou mudar o perfil de um professor, cancela as reservas futuras correspondentes; a em andamento e as passadas permanecem.
 - Uma reserva em andamento em sala desativada não pode ser alterada, somente cancelada (409).
 - A capacidade de uma sala não pode ser reduzida abaixo do limite de uma reserva futura (409).
+- Lotação e público: apenas `ALUNO` e `PROFESSOR` ativos podem se inscrever em reservas confirmadas que ainda não começaram, até atingir o limite de participantes (`409` quando lotada); `ADMIN` não se inscreve.
+- O professor responsável não pode se inscrever na própria reserva (`409`).
+- Conflito de horário: um usuário não pode ter duas inscrições ativas em horários sobrepostos (encostar horários é permitido) nem se inscrever em reserva sobreposta a uma reserva confirmada da qual seja o professor responsável; simetricamente, o professor não pode criar nem alterar reserva em horário no qual já esteja inscrito (`409`).
+- Cancelamento de inscrição: permitido apenas ao próprio inscrito e até 2 horas antes do início da atividade (`409` após o prazo ou se já começou), mantendo o registro com status `CANCELADA`.
+- Reserva com inscritos ativos: não pode ter data, horário de início nem horário de fim alterados (`409`), nem o limite reduzido abaixo da quantidade de inscrições ativas (`409`).
+- Cascatas: cancelar uma reserva, desativar uma sala ou inativar/alterar o perfil de um professor cancela na mesma transação as inscrições ativas das reservas afetadas; inativar um usuário (ou torná-lo `ADMIN`) cancela suas inscrições ativas futuras.
 
 ### Verificação
 
-```sh
-cd backend && dotnet build && dotnet test   # os testes de integração exigem o PostgreSQL na porta 5432
-cd frontend && npm run build
-```
+Os testes e o build rodam automaticamente no GitHub Actions (CI) a cada PR (`dotnet test backend/Uam.slnx` e `npm run build` no frontend). Para rodar os testes do backend, é preciso um PostgreSQL acessível, informado pela variável de ambiente `UAM_TEST_DB`.
 
 Para criar novas migrations: `cd backend && dotnet tool restore && dotnet ef migrations add <Nome> --project Uam.Api -o Data/Migrations`.
