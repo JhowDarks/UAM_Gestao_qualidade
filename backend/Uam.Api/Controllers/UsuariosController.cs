@@ -19,6 +19,23 @@ public class UsuariosController(IUsuarioService usuarios) : ApiControllerBase
         [FromQuery, SemCaractereNulo] string? busca, [FromQuery] Perfil? perfil, [FromQuery] StatusUsuario? status) =>
         usuarios.ListarAsync(busca, perfil, status);
 
+    /// <summary>RF26: pedidos de nova senha ainda não atendidos.</summary>
+    [HttpGet("pedidos-senha")]
+    public Task<List<PedidoSenhaResponse>> ListarPedidosSenha() => usuarios.ListarPedidosSenhaAsync();
+
+    [HttpPut("{id:int}/senha")]
+    public async Task<IActionResult> DefinirSenha(int id, DefinirSenhaRequest request) =>
+        SemConteudo(await usuarios.DefinirSenhaAsync(id, request.NovaSenha, User.UsuarioId()));
+
+    /// <summary>Para a confirmação antes de excluir.</summary>
+    [HttpGet("{id:int}/exclusao")]
+    public async Task<ActionResult<ExclusaoResponse>> PreverExclusao(int id) =>
+        Resposta(await usuarios.PreverExclusaoAsync(id));
+
+    [HttpDelete("{id:int}")]
+    public async Task<ActionResult<ExclusaoResponse>> Excluir(int id) =>
+        Resposta(await usuarios.ExcluirAsync(id, User.UsuarioId()));
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<UsuarioResponse>> Obter(int id) => Resposta(await usuarios.ObterAsync(id));
 

@@ -10,4 +10,5 @@ public interface IAuthService
     Task<Resultado<UsuarioResponse>> RegistrarAsync(RegistroRequest request);
     Task<Resultado<LoginResponse>> LoginAsync(LoginRequest request);
     Task<UsuarioResponse> ObterAtualAsync(int id);
+    Task PedirNovaSenhaAsync(RecuperarSenhaRequest request);
 }

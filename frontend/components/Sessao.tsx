@@ -12,6 +12,11 @@ interface Sessao {
   carregando: boolean;
   /** A API recusou o token: o login explica por que o usuário foi parar lá. */
   encerrada: boolean;
+  /** O próprio usuário acabou de excluir a conta: o login confirma. */
+  excluida: boolean;
+  contaExcluida: () => void;
+  /** O login já exibiu a confirmação: ela não se repete. */
+  avisoExclusaoVisto: () => void;
   entrar: (token: string, usuario: Usuario) => void;
   sair: () => void;
 }
@@ -31,6 +36,7 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
   const [carregando, setCarregando] = useState(true);
 
   const [encerrada, setEncerrada] = useState(false);
+  const [excluida, setExcluida] = useState(false);
   const [falha, setFalha] = useState(""); // não foi possível confirmar a sessão salva
 
   useEffect(() => {
@@ -55,17 +61,31 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
     salvarToken(token);
     setUsuario(novo);
     setEncerrada(false);
+    setExcluida(false);
   }, []);
 
   const sair = useCallback(() => {
     apagarToken();
     setUsuario(null);
     setEncerrada(false);
+    setExcluida(false);
     router.push("/login");
   }, [router]);
 
+  const contaExcluida = useCallback(() => {
+    apagarToken();
+    setUsuario(null);
+    setEncerrada(false);
+    setExcluida(true);
+    router.replace("/login");
+  }, [router]);
+
+  const avisoExclusaoVisto = useCallback(() => setExcluida(false), []);
+
   return (
-    <SessaoContext.Provider value={{ usuario, carregando, encerrada, entrar, sair }}>
+    <SessaoContext.Provider
+      value={{ usuario, carregando, encerrada, excluida, contaExcluida, avisoExclusaoVisto, entrar, sair }}
+    >
       <a className="pular" href="#conteudo">
         Pular para o conteúdo
       </a>
@@ -83,6 +103,7 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
             <>
               <Link href="/reservas-disponiveis" aria-current={caminho === "/reservas-disponiveis" ? "page" : undefined}>Reservas disponíveis</Link>
               <Link href="/inscricoes" aria-current={caminho === "/inscricoes" ? "page" : undefined}>Minhas inscrições</Link>
+              <Link href="/conta" aria-current={caminho === "/conta" ? "page" : undefined}>Minha conta</Link>
             </>
           )}
           {(usuario?.perfil === "PROFESSOR" || usuario?.perfil === "ADMIN") && (

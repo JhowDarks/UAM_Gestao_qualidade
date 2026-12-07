@@ -148,6 +148,43 @@ namespace Uam.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Uam.Api.Domain.PedidoRecuperacaoSenha", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("AtendidoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("atendido_em");
+
+                    b.Property<int?>("AtendidoPorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("atendido_por_id");
+
+                    b.Property<DateTime>("SolicitadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("solicitado_em");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtendidoPorId");
+
+                    b.HasIndex("UsuarioId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pedido_senha_pendente")
+                        .HasFilter("atendido_em IS NULL");
+
+                    b.ToTable("pedido_recuperacao_senha", (string)null);
+                });
+
             modelBuilder.Entity("Uam.Api.Domain.Reserva", b =>
                 {
                     b.Property<int>("Id")
@@ -533,6 +570,24 @@ namespace Uam.Api.Data.Migrations
                     b.Navigation("Inscricao");
 
                     b.Navigation("Reserva");
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("Uam.Api.Domain.PedidoRecuperacaoSenha", b =>
+                {
+                    b.HasOne("Uam.Api.Domain.Usuario", "AtendidoPor")
+                        .WithMany()
+                        .HasForeignKey("AtendidoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Uam.Api.Domain.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AtendidoPor");
 
                     b.Navigation("Usuario");
                 });

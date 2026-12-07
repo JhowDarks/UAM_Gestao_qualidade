@@ -9,7 +9,7 @@ using Uam.Api.Domain.Service;
 namespace Uam.Api.Services;
 
 public sealed class AuthService(
-    IUsuarioRepository usuarios, IUnidadeDeTrabalho unidade, IPasswordHasher<Usuario> hasher, TokenService tokens) : IAuthService
+    IUsuarioRepository usuarios, IPedidoSenhaRepository pedidos, IUnidadeDeTrabalho unidade, IPasswordHasher<Usuario> hasher, TokenService tokens) : IAuthService
 {
     /// <summary>RF01: cadastro público. A conta nasce PENDENTE, com uma solicitação de perfil.</summary>
     public async Task<Resultado<UsuarioResponse>> RegistrarAsync(RegistroRequest request)
@@ -60,6 +60,21 @@ public sealed class AuthService(
 
     public async Task<UsuarioResponse> ObterAtualAsync(int id) =>
         UsuarioResponse.De(await usuarios.ObterAtualSemRastreioAsync(id));
+
+    /// <summary>
+    /// RF26: registra o pedido só para conta com acesso. Não devolve nada: a resposta é a mesma em qualquer caso,
+    /// para não revelar quais e-mails existem.
+    /// </summary>
+    public async Task PedirNovaSenhaAsync(RecuperarSenhaRequest request)
+    {
+        var usuario = await usuarios.ObterPorEmailComSolicitacoesAsync(Usuario.NormalizarEmail(request.Email));
+        if (usuario is null || !usuario.PodeAcessar || await pedidos.ExistePendenteAsync(usuario.Id))
+            return;
+
+        pedidos.Adicionar(new PedidoRecuperacaoSenha { UsuarioId = usuario.Id, SolicitadoEm = DateTime.UtcNow });
+        // Dois pedidos simultâneos: o índice único parcial mantém só um.
+        await unidade.SalvarAsync(FalhaGravacao.PedidoSenhaDuplicado);
+    }
 
     private static string MotivoSemAcesso(Usuario usuario)
     {

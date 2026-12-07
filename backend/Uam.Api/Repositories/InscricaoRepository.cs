@@ -172,4 +172,8 @@ public sealed class InscricaoRepository(AppDbContext db) : IInscricaoRepository
     public Task<int> ContarAtivasDeReservasFuturasDoProfessorAsync(int professorId, DateTime agoraLocal) =>
         db.Inscricoes.CountAsync(i => i.Status == StatusInscricao.ATIVA
             && db.Reservas.Futuras(agoraLocal).Any(r => r.Id == i.ReservaId && r.ProfessorId == professorId));
+
+    public Task<int> ContarFuturasDoUsuarioAsync(int usuarioId, DateTime agoraLocal) =>
+        db.Inscricoes.CountAsync(i => i.UsuarioId == usuarioId && i.Status == StatusInscricao.ATIVA
+            && db.Reservas.Futuras(agoraLocal).Any(r => r.Id == i.ReservaId));
 }
