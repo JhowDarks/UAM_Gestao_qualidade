@@ -11,21 +11,34 @@ export function Confirmacao({
   foco,
   leve,
   voltar = "Voltar",
+  formulario,
+  bloqueado,
+  ocupado,
   children,
 }: {
   titulo: string;
   confirmar: string;
-  aoConfirmar: () => void;
+  /** Não é usado quando há `formulario` (quem confirma é o onSubmit). */
+  aoConfirmar?: () => void;
   cancelar: () => void;
   /** id do botão que abriu o diálogo: recebe o foco de volta. */
   foco: string;
   /** Ação sem perda (ex.: inscrever-se): o botão de confirmar não usa o estilo de perigo. */
   leve?: boolean;
   voltar?: string;
+  /** id de um formulário dentro do diálogo: o botão de confirmar o envia (valida os campos e aceita Enter). */
+  formulario?: string;
+  /** Ainda não dá para confirmar (ex.: contagens carregando). */
+  bloqueado?: boolean;
+  /** Envio em andamento: o diálogo não fecha até a resposta. */
+  ocupado?: boolean;
   children: React.ReactNode;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const desistir = () => {
+    if (!ocupado) cancelar();
+  };
 
   useEffect(() => {
     const atual = dialogo.current;
@@ -46,24 +59,32 @@ export function Confirmacao({
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.preventDefault();
-        cancelar();
+        desistir();
       }}
       onCancel={(e) => {
         e.preventDefault();
-        cancelar();
+        desistir();
       }}
       // O navegador pode fechar sem permitir o preventDefault: o estado precisa acompanhar.
       onClose={(e) => {
-        if (e.currentTarget.isConnected && !e.currentTarget.open) cancelar();
+        if (!e.currentTarget.isConnected || e.currentTarget.open) return;
+        if (ocupado) e.currentTarget.showModal();
+        else cancelar();
       }}
     >
       <h2 id={id}>{titulo}</h2>
       {children}
       <div className="acoes">
-        <button type="button" className="secundario" autoFocus onClick={cancelar}>
+        <button type="button" className="secundario" autoFocus disabled={ocupado} onClick={cancelar}>
           {voltar}
         </button>
-        <button type="button" className={leve ? undefined : "perigo"} onClick={aoConfirmar}>
+        <button
+          type={formulario ? "submit" : "button"}
+          form={formulario}
+          className={leve ? undefined : "perigo"}
+          disabled={bloqueado || ocupado}
+          onClick={formulario ? undefined : aoConfirmar}
+        >
           {confirmar}
         </button>
       </div>

@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { AvisoInscritos, Confirmacao } from "@/components/Confirmacao";
 import { Carregando, Selo } from "@/components/Estados";
+import { ResumoExclusao, useContagemExclusao } from "@/components/Exclusao";
+import { DefinirSenha, PedidosSenha, type Alvo } from "@/components/Senhas";
 import { SomenteAdmin, useSessao } from "@/components/Sessao";
-import { api, ApiError, mensagemDe, type Desativacao, type Usuario } from "@/lib/api";
+import { api, ApiError, mensagemDe, type Desativacao, type Exclusao, type Usuario } from "@/lib/api";
 
 export default function Pagina() {
   return (
@@ -16,6 +18,7 @@ export default function Pagina() {
 
 // Alvos para devolver o foco.
 const focoEditar = (id: number) => `editar-usuario-${id}`;
+const focoExcluir = (id: number) => `excluir-usuario-${id}`;
 
 function focar(id: string) {
   // Se o botão sumiu (ex.: o usuário saiu do filtro), o foco vai para o título.
@@ -23,6 +26,9 @@ function focar(id: string) {
 }
 
 function Usuarios() {
+  const { usuario: eu } = useSessao();
+  const [senha, setSenha] = useState<Alvo | null>(null); // diálogo "Definir nova senha"
+  const [exclusao, setExclusao] = useState<Usuario | null>(null);
   const [filtro, setFiltro] = useState({ busca: "", perfil: "", status: "" });
   const [lista, setLista] = useState<Usuario[] | null>(null) /* null: primeira carga */;
   const [edicao, setEdicao] = useState<Usuario | null>(null);
@@ -69,6 +75,14 @@ function Usuarios() {
     setFiltro(novo);
   }
 
+  function limparMensagens() {
+    setErro("");
+    setSucesso("");
+  }
+
+  // O alvo do foco some com a ação: o foco vai para o título depois que o diálogo fecha.
+  const focarDepois = (id: string) => setTimeout(() => focar(id));
+
   return (
     <>
       <div className="titulo">
@@ -76,6 +90,48 @@ function Usuarios() {
           Usuários
         </h1>
       </div>
+      {sucesso && <p className="sucesso" role="status">{sucesso}</p>}
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      <PedidosSenha
+        versao={versao}
+        definir={(alvo) => {
+          limparMensagens();
+          setSenha(alvo);
+        }}
+      />
+      {senha && (
+        <DefinirSenha
+          alvo={senha}
+          fechar={() => setSenha(null)}
+          salvo={() => {
+            setSenha(null);
+            setSucesso(`Nova senha definida para ${senha.nome}. Informe a senha à pessoa por fora do sistema.`);
+            setVersao((v) => v + 1);
+            focarDepois(senha.foco === "senha-edicao" ? senha.foco : "titulo-pedidos");
+          }}
+          desatualizado={() => setVersao((v) => v + 1)}
+        />
+      )}
+      {exclusao && (
+        <ExclusaoUsuario
+          usuario={exclusao}
+          fechar={() => setExclusao(null)}
+          desatualizado={() => setVersao((v) => v + 1)}
+          excluido={(feito) => {
+            setExclusao(null);
+            setEdicao((atual) => (atual?.id === exclusao.id ? null : atual));
+            const partes = [
+              feito.reservasCanceladas && `Reservas canceladas: ${feito.reservasCanceladas}.`,
+              feito.inscritosAvisados && `Inscritos avisados: ${feito.inscritosAvisados}.`,
+              feito.inscricoesCanceladas && `Inscrições canceladas: ${feito.inscricoesCanceladas}.`,
+            ].filter(Boolean);
+            setSucesso([`${exclusao.nome} foi excluído.`, ...partes].join(" "));
+            setVersao((v) => v + 1);
+            focarDepois("titulo-usuarios");
+          }}
+        />
+      )}
+      <h2 className="so-leitor">Lista de usuários</h2>
       <div className="painel filtros">
         <label>
           Buscar
@@ -106,8 +162,6 @@ function Usuarios() {
           </select>
         </label>
       </div>
-      {sucesso && <p className="sucesso" role="status">{sucesso}</p>}
-      {erro && <p className="erro" role="alert">{erro}</p>}
       {erroLista && <p className="erro" role="alert">{erroLista}</p>}
       {edicao && (
         <Edicao
@@ -128,6 +182,15 @@ function Usuarios() {
             });
           }}
           falhouFechado={setErro}
+          definirSenha={() => {
+            limparMensagens();
+            setSenha({ id: edicao.id, nome: edicao.nome, foco: "senha-edicao" });
+          }}
+          excluida={(mensagem) => {
+            setEdicao((atual) => (atual?.id === edicao.id ? null : atual));
+            setErro(`${edicao.nome}: ${mensagem}`);
+            focarDepois("titulo-usuarios");
+          }}
           salvo={(canceladas, inscricoes) => {
             setSucesso(
               `Usuário atualizado.${canceladas ? ` ${canceladas === 1 ? "1 reserva futura cancelada" : `${canceladas} reservas futuras canceladas`}.` : ""}` +
@@ -162,19 +225,34 @@ function Usuarios() {
                   <Selo valor={u.status} />
                 </td>
                 <td>
-                  <button
-                    id={focoEditar(u.id)}
-                    className="secundario"
-                    aria-label={`Editar ${u.nome}`}
-                    onClick={() => {
-                      setConflito("");
-                      setErro("");
-                      setSucesso("");
-                      setEdicao(u);
-                    }}
-                  >
-                    Editar
-                  </button>
+                  <div className="acoes">
+                    <button
+                      id={focoEditar(u.id)}
+                      className="secundario"
+                      aria-label={`Editar ${u.nome}`}
+                      onClick={() => {
+                        setConflito("");
+                        setErro("");
+                        setSucesso("");
+                        setEdicao(u);
+                      }}
+                    >
+                      Editar
+                    </button>
+                    {u.id !== eu?.id && (
+                      <button
+                        id={focoExcluir(u.id)}
+                        className="perigo"
+                        aria-label={`Excluir usuário ${u.nome}`}
+                        onClick={() => {
+                          limparMensagens();
+                          setExclusao(u);
+                        }}
+                      >
+                        Excluir usuário
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -195,9 +273,12 @@ interface PropsEdicao {
   falhouFechado: (mensagem: string) => void;
   recarregar: () => void;
   desatualizado: (novo: Usuario, mensagem: string) => void;
+  definirSenha: () => void;
+  /** A conta foi excluída enquanto era editada. */
+  excluida: (mensagem: string) => void;
 }
 
-function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desatualizado }: PropsEdicao) {
+function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desatualizado, definirSenha, excluida }: PropsEdicao) {
   const { usuario: eu } = useSessao();
   const [form, setForm] = useState(usuario);
   const [erro, setErro] = useState(aviso);
@@ -258,7 +339,8 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
       // 409 também é "e-mail já cadastrado": só troca o formulário se o registro mudou de fato.
       // Se a consulta falhar, mantém o formulário e a mensagem já exibida.
       const novo = await api<Usuario>(`/usuarios/${usuario.id}`).catch(() => null);
-      if (novo && novo.atualizadoEm !== usuario.atualizadoEm) desatualizado(
+      if (novo?.status === "EXCLUIDO") excluida(mensagemDe(e));
+      else if (novo && novo.atualizadoEm !== usuario.atualizadoEm) desatualizado(
           novo,
           "O usuário foi alterado por outra pessoa. Os dados foram recarregados e o que você digitou foi descartado. Revise e salve novamente.",
         );
@@ -330,7 +412,54 @@ function Edicao({ usuario, aviso, fechar, salvo, falhouFechado, recarregar, desa
         <button type="button" className="secundario" onClick={fechar}>
           Cancelar
         </button>
+        <button id="senha-edicao" type="button" className="secundario" onClick={definirSenha}>
+          Definir nova senha
+        </button>
       </div>
     </form>
+  );
+}
+
+function ExclusaoUsuario({
+  usuario,
+  fechar,
+  excluido,
+  desatualizado,
+}: {
+  usuario: Usuario;
+  fechar: () => void;
+  excluido: (feito: Exclusao) => void;
+  desatualizado: () => void;
+}) {
+  const { contagem, erro: erroContagem } = useContagemExclusao(`/usuarios/${usuario.id}/exclusao`);
+  const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  async function excluir() {
+    setErro("");
+    setEnviando(true);
+    try {
+      excluido(await api<Exclusao>(`/usuarios/${usuario.id}`, { method: "DELETE" }));
+    } catch (e) {
+      setErro(mensagemDe(e));
+      setEnviando(false);
+      desatualizado();
+    }
+  }
+
+  return (
+    <Confirmacao
+      titulo={`Excluir o usuário ${usuario.nome}?`}
+      confirmar={enviando ? "Excluindo…" : "Excluir usuário"}
+      foco={focoExcluir(usuario.id)}
+      bloqueado={!contagem}
+      ocupado={enviando}
+      cancelar={fechar}
+      aoConfirmar={excluir}
+    >
+      <p className="quebra">{usuario.email} perderá o acesso ao sistema. Esta ação é irreversível.</p>
+      <ResumoExclusao contagem={contagem} erro={erroContagem} />
+      {erro && <p className="erro" role="alert">{erro}</p>}
+    </Confirmacao>
   );
 }
