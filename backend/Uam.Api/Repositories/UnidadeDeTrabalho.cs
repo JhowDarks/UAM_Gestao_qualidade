@@ -2,34 +2,9 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Uam.Api.Data;
+using Uam.Api.Domain.Repository;
 
 namespace Uam.Api.Repositories;
-
-/// <summary>Falhas de gravação que os serviços sabem traduzir em regra de negócio.</summary>
-public enum FalhaGravacao
-{
-    Nenhuma,
-    Concorrencia,
-    EmailDuplicado,
-    NomeSalaDuplicado,
-    ConflitoSala,
-    ConflitoProfessor,
-    Deadlock,
-}
-
-public interface ITransacao : IAsyncDisposable
-{
-    Task CommitAsync();
-}
-
-/// <summary>Gravação e transações. O serviço decide o escopo; o banco continua escondido aqui.</summary>
-public interface IUnidadeDeTrabalho
-{
-    Task<ITransacao> IniciarTransacaoAsync(IsolationLevel? nivel = null);
-
-    /// <summary>Grava; só as falhas em <paramref name="tratar"/> viram retorno, as demais continuam sendo exceção.</summary>
-    Task<FalhaGravacao> SalvarAsync(params FalhaGravacao[] tratar);
-}
 
 public sealed class UnidadeDeTrabalho(AppDbContext db) : IUnidadeDeTrabalho
 {

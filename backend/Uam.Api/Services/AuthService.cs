@@ -3,6 +3,8 @@ using Uam.Api.Auth;
 using Uam.Api.Contracts;
 using Uam.Api.Domain;
 using Uam.Api.Repositories;
+using Uam.Api.Domain.Repository;
+using Uam.Api.Domain.Service;
 
 namespace Uam.Api.Services;
 

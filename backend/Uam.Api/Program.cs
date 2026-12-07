@@ -6,6 +6,8 @@ using Microsoft.Extensions.Options;
 using Uam.Api.Auth;
 using Uam.Api.Data;
 using Uam.Api.Domain;
+using Uam.Api.Domain.Repository;
+using Uam.Api.Domain.Service;
 using Uam.Api.Repositories;
 using Uam.Api.Services;
 using Uam.Api.Validacao;

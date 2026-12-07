@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Uam.Api.Domain;
 using Uam.Api.Contracts;
 using Uam.Api.Services;
+using Uam.Api.Domain.Service;
 
 namespace Uam.Api.Controllers;
 

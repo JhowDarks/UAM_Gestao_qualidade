@@ -2,14 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Uam.Api.Contracts;
 using Uam.Api.Data;
 using Uam.Api.Domain;
+using Uam.Api.Domain.Repository;
 
 namespace Uam.Api.Repositories;
-
-public interface ISolicitacaoRepository
-{
-    Task<List<SolicitacaoResponse>> ListarAsync(StatusSolicitacao? status);
-    Task<SolicitacaoPerfil?> ObterComUsuarioAsync(int id);
-}
 
 public sealed class SolicitacaoRepository(AppDbContext db) : ISolicitacaoRepository
 {

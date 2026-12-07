@@ -81,7 +81,7 @@ public class ArquiteturaTests
     [Fact]
     public void Fontes_dos_controllers_nao_mencionam_banco_nem_repositorios()
     {
-        string[] proibidos = ["AppDbContext", "DbContext", "EntityFrameworkCore", "Npgsql", "DbUpdateException", "Repositories"];
+        string[] proibidos = ["AppDbContext", "DbContext", "EntityFrameworkCore", "Npgsql", "DbUpdateException", "Repositories", "Repository"];
 
         var violacoes = Fontes("Controllers")
             .SelectMany(f => proibidos.Where(p => f.Texto.Contains(p, StringComparison.Ordinal)).Select(p => $"{f.Arquivo} -> {p}"))
@@ -98,7 +98,7 @@ public class ArquiteturaTests
                 .SelectMany(ctor => ctor.GetParameters())
                 .Select(p => (Controller: c, Tipo: p.ParameterType)))
             .Where(x => x.Tipo.Namespace is { } ns && ns.StartsWith("Uam.Api", StringComparison.Ordinal)
-                        && ns != "Uam.Api.Services")
+                        && ns != "Uam.Api.Services" && ns != "Uam.Api.Domain.Service")
             .Select(x => $"{x.Controller.Name} -> {x.Tipo.FullName}")
             .Distinct()
             .ToList();

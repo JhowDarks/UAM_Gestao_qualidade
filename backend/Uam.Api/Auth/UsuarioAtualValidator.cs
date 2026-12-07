@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Uam.Api.Repositories;
+using Uam.Api.Domain.Repository;
 
 namespace Uam.Api.Auth;
 

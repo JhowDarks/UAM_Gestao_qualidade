@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Identity;
 using Uam.Api.Auth;
 using Uam.Api.Contracts;
-using Uam.Api.Domain;
+using Uam.Api.Services;
 
-namespace Uam.Api.Services;
+namespace Uam.Api.Domain.Service;
 
 public interface IAuthService
 {
