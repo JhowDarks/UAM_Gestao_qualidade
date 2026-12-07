@@ -4,14 +4,6 @@ using Uam.Api.Repositories;
 
 namespace Uam.Api.Services;
 
-public interface IUsuarioService
-{
-    Task<List<UsuarioResponse>> ListarAsync(string? busca, Perfil? perfil, StatusUsuario? status);
-    Task<Resultado<UsuarioResponse>> ObterAsync(int id);
-    Task<Resultado<DesativacaoResponse>> PreverDesativacaoAsync(int id);
-    Task<Resultado<UsuarioAtualizadoResponse>> AtualizarAsync(int id, AtualizarUsuarioRequest request, int autorId);
-}
-
 /// <summary>RF04: consulta e gerenciamento de usuários.</summary>
 public sealed class UsuarioService(
     IUsuarioRepository usuarios, IReservaRepository reservas, IUnidadeDeTrabalho unidade, Relogio relogio) : IUsuarioService

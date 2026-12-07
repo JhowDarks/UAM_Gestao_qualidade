@@ -4,12 +4,6 @@ using Uam.Api.Repositories;
 
 namespace Uam.Api.Services;
 
-public interface ISolicitacaoService
-{
-    Task<List<SolicitacaoResponse>> ListarAsync(StatusSolicitacao? status);
-    Task<Erro?> AnalisarAsync(int id, StatusSolicitacao decisao, string? justificativa, int analistaId);
-}
-
 /// <summary>RF02: análise das solicitações de perfil.</summary>
 public sealed class SolicitacaoService(ISolicitacaoRepository solicitacoes, IUnidadeDeTrabalho unidade) : ISolicitacaoService
 {

@@ -5,16 +5,6 @@ using Uam.Api.Repositories;
 
 namespace Uam.Api.Services;
 
-public interface IReservaService
-{
-    Task<Resultado<ReservaResponse>> CriarAsync(ReservaRequest request, int professorId);
-    Task<Resultado<ReservaResponse>> AlterarAsync(int id, ReservaRequest request, int professorId);
-    Task<Resultado<ReservaResponse>> CancelarAsync(int id, int usuarioId, bool admin);
-    Task<Resultado<ReservaResponse>> ObterAsync(int id);
-    Task<Resultado<List<ReservaResponse>>> MinhasAsync(int professorId, DateOnly? de, DateOnly? ate, StatusReserva? status, int? salaId);
-    Task<List<TipoAtividadeResponse>> ListarTiposAtividadeAsync();
-}
-
 /// <summary>
 /// RF11–RF17 e RF34. Quem grava trava, sempre nesta ordem: o professor, a linha da sala e a linha da reserva.
 /// Isso serializa os pedidos concorrentes; as exclusion constraints do banco garantem que não haja sobreposição.
