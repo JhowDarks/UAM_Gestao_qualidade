@@ -36,19 +36,19 @@
 
 **Como** usuário  
 **Eu quero** solicitar a recuperação de minha senha informando meu email  
-**Para que** eu possa redefinir minha senha caso a esqueça
+**Para que** o administrador possa redefinir minha senha caso eu a esqueça
 
 ### RF27 — Deletar Conta de Usuário
 
 **Como** usuário  
 **Eu quero** solicitar a exclusão de minha conta do sistema  
-**Para que** eu possa remover meus dados quando não precisar mais utilizar o sistema
+**Para que** eu possa encerrar meu acesso quando não precisar mais utilizar o sistema
 
 ### RF28 — Deletar Usuário (Admin)
 
 **Como** administrador  
 **Eu quero** deletar uma conta de usuário do sistema  
-**Para que** eu possa remover usuários inativos ou que violaram as políticas
+**Para que** eu possa encerrar o acesso de usuários inativos ou que violaram as políticas
 
 ---
 
