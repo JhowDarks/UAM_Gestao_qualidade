@@ -10,7 +10,9 @@ public sealed class SolicitacaoRepository(AppDbContext db) : ISolicitacaoReposit
 {
     public async Task<List<SolicitacaoResponse>> ListarAsync(StatusSolicitacao? status)
     {
-        var query = db.Solicitacoes.AsNoTracking();
+        // A pendente de uma conta excluída não pode mais ser analisada; as já analisadas ficam no histórico.
+        var query = db.Solicitacoes.AsNoTracking()
+            .Where(s => s.Status != StatusSolicitacao.PENDENTE || s.Usuario.Status != StatusUsuario.EXCLUIDO);
         if (status is not null)
             query = query.Where(s => s.Status == status);
 

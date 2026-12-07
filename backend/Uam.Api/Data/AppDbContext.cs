@@ -15,6 +15,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Inscricao> Inscricoes => Set<Inscricao>();
     public DbSet<Notificacao> Notificacoes => Set<Notificacao>();
 
+    public DbSet<PedidoRecuperacaoSenha> PedidosRecuperacaoSenha => Set<PedidoRecuperacaoSenha>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.Entity<Usuario>(e =>
@@ -56,6 +58,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(s => s.UsuarioId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(s => s.AnalisadoPor).WithMany()
                 .HasForeignKey(s => s.AnalisadoPorId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PedidoRecuperacaoSenha>(e =>
+        {
+            e.ToTable("pedido_recuperacao_senha");
+            e.Property(p => p.Id).HasColumnName("id");
+            e.Property(p => p.UsuarioId).HasColumnName("usuario_id");
+            e.Property(p => p.SolicitadoEm).HasColumnName("solicitado_em");
+            e.Property(p => p.AtendidoEm).HasColumnName("atendido_em");
+            e.Property(p => p.AtendidoPorId).HasColumnName("atendido_por_id");
+            e.HasOne(p => p.Usuario).WithMany().HasForeignKey(p => p.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(p => p.AtendidoPor).WithMany().HasForeignKey(p => p.AtendidoPorId).OnDelete(DeleteBehavior.Restrict);
+            // No máximo um pedido pendente por usuário; os atendidos ficam como histórico.
+            e.HasIndex(p => p.UsuarioId).IsUnique()
+                .HasFilter("atendido_em IS NULL").HasDatabaseName("ux_pedido_senha_pendente");
         });
 
         builder.Entity<TipoSala>(e =>
