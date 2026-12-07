@@ -14,7 +14,7 @@ public interface ISalaService
     Task<Resultado<DesativacaoResponse>> PreverDesativacaoAsync(int id);
     Task<Resultado<SalaResponse>> CadastrarAsync(SalaRequest request);
     Task<Resultado<SalaResponse>> AlterarAsync(int id, SalaRequest request);
-    Task<Resultado<SalaDesativadaResponse>> DesativarAsync(int id);
+    Task<Resultado<SalaDesativadaResponse>> DesativarAsync(int id, string? motivo = null);
     Task<Resultado<SalaResponse>> ReativarAsync(int id);
     Task<List<TipoSalaResponse>> ListarTiposAsync();
 }

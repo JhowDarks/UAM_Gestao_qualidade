@@ -8,8 +8,8 @@ namespace Uam.Api.Services;
 
 /// <summary>RF04: consulta e gerenciamento de usuários.</summary>
 public sealed class UsuarioService(
-    IUsuarioRepository usuarios, IReservaRepository reservas, IInscricaoRepository inscricoes, IUnidadeDeTrabalho unidade,
-    Relogio relogio) : IUsuarioService
+    IUsuarioRepository usuarios, IReservaRepository reservas, IInscricaoRepository inscricoes,
+    INotificacaoRepository notificacoes, IUnidadeDeTrabalho unidade, Relogio relogio) : IUsuarioService
 {
     public async Task<List<UsuarioResponse>> ListarAsync(string? busca, Perfil? perfil, StatusUsuario? status) =>
         (await usuarios.ListarAsync(busca, perfil, status)).Select(UsuarioResponse.De).ToList();
@@ -30,7 +30,11 @@ public sealed class UsuarioService(
         if (!await usuarios.ExisteAsync(id))
             return NaoEncontrado;
 
-        return new DesativacaoResponse(await reservas.ContarFuturasDoProfessorAsync(id, relogio.AgoraLocal));
+        var agora = relogio.AgoraLocal;
+        // O professor afetado não recebe aviso (ele é quem perde o perfil ou a conta).
+        return new DesativacaoResponse(
+            await reservas.ContarFuturasDoProfessorAsync(id, agora),
+            await inscricoes.ContarAtivasDeReservasFuturasDoProfessorAsync(id, agora));
     }
 
     /// <summary>
@@ -85,20 +89,30 @@ public sealed class UsuarioService(
         usuario.AtualizadoEm = DateTime.UtcNow;
 
         var canceladas = 0;
+        var inscricoesCanceladas = 0;
+        var lembretesARemover = new List<int>();
         if (await unidade.SalvarAsync(FalhaGravacao.EmailDuplicado) == FalhaGravacao.EmailDuplicado)
             return EmailEmUso;
         if (deixaDeLecionar)
         {
-            canceladas = await reservas.CancelarFuturasDoProfessorAsync(id, relogio.AgoraLocal, relogio.AgoraUtc);
-            await inscricoes.CancelarAtivasDeReservasCanceladasDoProfessorAsync(id, relogio.AgoraUtc);
+            var agoraUtc = relogio.AgoraUtc;
+            canceladas = (await reservas.CancelarFuturasDoProfessorAsync(id, relogio.AgoraLocal, agoraUtc)).Count;
+            var dosInscritos = await inscricoes.CancelarAtivasDeReservasCanceladasDoProfessorAsync(id, agoraUtc);
+            inscricoesCanceladas = dosInscritos.Count;
+            lembretesARemover.AddRange(dosInscritos.Select(c => c.InscricaoId));
+            foreach (var aviso in Avisos.CancelamentoAosInscritos(dosInscritos, null, agoraUtc))
+                notificacoes.Adicionar(aviso);
         }
         // Quem não pode mais se inscrever (inativo ou administrador) perde as inscrições futuras.
         if (status != StatusUsuario.ATIVO || perfil is not (Perfil.ALUNO or Perfil.PROFESSOR))
-            await inscricoes.CancelarFuturasDoUsuarioAsync(id, relogio.AgoraLocal, relogio.AgoraUtc);
+            lembretesARemover.AddRange(
+                (await inscricoes.CancelarFuturasDoUsuarioAsync(id, relogio.AgoraLocal, relogio.AgoraUtc)).Select(c => c.InscricaoId));
+        await notificacoes.RemoverLembretesPendentesAsync(lembretesARemover);
+        await unidade.SalvarAsync();
         await transacao.CommitAsync();
 
         return new UsuarioAtualizadoResponse(usuario.Id, usuario.Nome, usuario.Email, usuario.Perfil, usuario.Status,
-            usuario.CriadoEm, usuario.AtualizadoEm, canceladas);
+            usuario.CriadoEm, usuario.AtualizadoEm, canceladas, inscricoesCanceladas);
     }
 
     // Precisão do timestamp no PostgreSQL.

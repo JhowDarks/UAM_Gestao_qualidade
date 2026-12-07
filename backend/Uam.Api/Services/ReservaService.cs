@@ -13,7 +13,7 @@ namespace Uam.Api.Services;
 /// </summary>
 public sealed class ReservaService(
     IReservaRepository reservas, ISalaRepository salas, IUsuarioRepository usuarios, IInscricaoRepository inscricoes,
-    IUnidadeDeTrabalho unidade, Relogio relogio)
+    INotificacaoRepository notificacoes, IUnidadeDeTrabalho unidade, Relogio relogio)
     : IReservaService
 {
     private const string SemPerfil = "Você não é mais um professor ativo.";
@@ -77,6 +77,7 @@ public sealed class ReservaService(
         if (request.AtualizadoEm is { } lido && Microssegundos(lido) != Microssegundos(reserva.AtualizadoEm))
             return Erro.Conflito("A reserva foi alterada por outra pessoa. Recarregue os dados e tente novamente.");
 
+        var salaAnteriorId = reserva.SalaId;
         var erro = await ValidarInscricoes(reserva, request);
         if (erro is not null)
             return erro;
@@ -86,6 +87,9 @@ public sealed class ReservaService(
         erro = await ConflitoComInscricao(professorId, reserva);
         if (erro is not null)
             return erro;
+        // A trava da reserva barra novas inscrições: quem está inscrito agora é quem será avisado.
+        if (salaAnteriorId != reserva.SalaId)
+            await AvisarMudancaDeSala(reserva, salaAnteriorId, sala!);
 
         erro = await Salvar();
         if (erro is not null)
@@ -95,9 +99,25 @@ public sealed class ReservaService(
         return await Resposta(reserva.Id);
     }
 
-    /// <summary>RF16: o professor cancela as próprias e o administrador qualquer uma. Repetir não muda nada.</summary>
-    public async Task<Resultado<ReservaResponse>> CancelarAsync(int id, int usuarioId, bool admin)
+    private async Task AvisarMudancaDeSala(Reserva reserva, int salaAnteriorId, Sala nova)
     {
+        var inscritos = await inscricoes.ListarAtivasDaReservaAsync(reserva.Id);
+        if (inscritos.Count == 0)
+            return;
+
+        var antiga = await salas.ObterSemRastreioAsync(salaAnteriorId);
+        foreach (var aviso in Avisos.MudancaDeSalaAosInscritos(inscritos, reserva, antiga?.Nome ?? "sala anterior", nova.Nome, relogio.AgoraUtc))
+            notificacoes.Adicionar(aviso);
+    }
+
+    /// <summary>RF16: o professor cancela as próprias e o administrador qualquer uma. Repetir não muda nada.</summary>
+    public async Task<Resultado<ReservaResponse>> CancelarAsync(int id, int usuarioId, bool admin, string? motivo = null)
+    {
+        // O motivo é do administrador; se o professor mandar, é ignorado.
+        string? motivoLimpo = null;
+        if (admin && Avisos.ValidarMotivo(motivo, out motivoLimpo) is { } invalido)
+            return invalido;
+
         await using var transacao = await unidade.IniciarTransacaoAsync(IsolationLevel.ReadCommitted);
         var reserva = await reservas.TravarAsync(id);
         if (reserva is null)
@@ -116,7 +136,19 @@ public sealed class ReservaService(
             reserva.AtualizadoEm = agora;
             await unidade.SalvarAsync();
             // A linha da reserva está travada: ninguém se inscreve entre o cancelamento e este UPDATE.
-            await inscricoes.CancelarAtivasDaReservaAsync(id, agora);
+            var canceladas = await inscricoes.CancelarAtivasDaReservaAsync(id, agora);
+            await notificacoes.RemoverLembretesPendentesAsync(canceladas.Select(c => c.InscricaoId).ToList());
+            foreach (var aviso in Avisos.CancelamentoAosInscritos(canceladas, motivoLimpo, agora))
+                notificacoes.Adicionar(aviso);
+            // O professor só é avisado quando a causa é do administrador.
+            if (admin && reserva.ProfessorId != usuarioId)
+            {
+                var sala = await salas.ObterSemRastreioAsync(reserva.SalaId);
+                notificacoes.Adicionar(Avisos.CancelamentoAosProfessores(
+                    [new ReservaCancelada(reserva.Id, reserva.Nome, reserva.Data, reserva.HoraInicio, sala?.Nome ?? "", reserva.ProfessorId)],
+                    motivoLimpo, agora).Single());
+            }
+            await unidade.SalvarAsync();
             await transacao.CommitAsync();
         }
 

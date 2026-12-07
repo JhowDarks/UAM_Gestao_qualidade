@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TipoAtividade> TiposAtividade => Set<TipoAtividade>();
     public DbSet<Reserva> Reservas => Set<Reserva>();
     public DbSet<Inscricao> Inscricoes => Set<Inscricao>();
+    public DbSet<Notificacao> Notificacoes => Set<Notificacao>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -145,6 +146,39 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(i => new { i.ReservaId, i.UsuarioId }).IsUnique()
                 .HasFilter("status = 'ATIVA'").HasDatabaseName("ux_inscricao_ativa");
             e.HasIndex(i => new { i.UsuarioId, i.Status });
+        });
+
+        builder.Entity<Notificacao>(e =>
+        {
+            e.ToTable("notificacao", t => t.HasCheckConstraint("ck_notificacao_tipo",
+                "tipo IN ('CANCELAMENTO_RESERVA','CONFIRMACAO_INSCRICAO','LEMBRETE_24H','LEMBRETE_1H','ALTERACAO_RESERVA')"));
+            e.Ignore(n => n.EhLembrete);
+            e.Property(n => n.Id).HasColumnName("id");
+            e.Property(n => n.UsuarioId).HasColumnName("usuario_id");
+            e.Property(n => n.ReservaId).HasColumnName("reserva_id");
+            e.Property(n => n.InscricaoId).HasColumnName("inscricao_id");
+            e.Property(n => n.Tipo).HasColumnName("tipo").HasConversion<string>().HasMaxLength(30);
+            e.Property(n => n.Mensagem).HasColumnName("mensagem").HasMaxLength(1000);
+            e.Property(n => n.AgendadaPara).HasColumnName("agendada_para");
+            e.Property(n => n.EnviadaEm).HasColumnName("enviada_em");
+            e.Property(n => n.Lida).HasColumnName("lida");
+            e.Property(n => n.LidaEm).HasColumnName("lida_em");
+            e.HasOne(n => n.Usuario).WithMany().HasForeignKey(n => n.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(n => n.Reserva).WithMany().HasForeignKey(n => n.ReservaId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(n => n.Inscricao).WithMany().HasForeignKey(n => n.InscricaoId).OnDelete(DeleteBehavior.Restrict);
+            // Confirmação e lembretes: no máximo um de cada tipo por inscrição, mesmo com pedidos repetidos ou simultâneos.
+            e.HasIndex(n => new { n.InscricaoId, n.Tipo }).IsUnique().HasDatabaseName("ux_notificacao_inscricao_tipo")
+                .HasFilter("tipo IN ('CONFIRMACAO_INSCRICAO','LEMBRETE_24H','LEMBRETE_1H')");
+            // Lista do usuário (só as enviadas) e contador de não lidas.
+            e.HasIndex(n => new { n.UsuarioId, n.EnviadaEm }).HasDatabaseName("ix_notificacao_usuario_enviada")
+                .HasFilter("enviada_em IS NOT NULL");
+            e.HasIndex(n => n.UsuarioId).HasDatabaseName("ix_notificacao_nao_lidas")
+                .HasFilter("enviada_em IS NOT NULL AND lida = false");
+            // Fila do processador de lembretes.
+            e.HasIndex(n => n.AgendadaPara).HasDatabaseName("ix_notificacao_pendentes")
+                .HasFilter("enviada_em IS NULL");
+            e.HasIndex(n => n.InscricaoId).HasDatabaseName("ix_notificacao_inscricao");
+            e.HasIndex(n => n.ReservaId).HasDatabaseName("ix_notificacao_reserva");
         });
     }
 }

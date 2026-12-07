@@ -33,8 +33,8 @@ public class ReservasController(IReservaService reservas) : ApiControllerBase
     /// <summary>RF16: o professor cancela as próprias e o administrador qualquer uma.</summary>
     [HttpPost("{id:int}/cancelar")]
     [Authorize(Roles = $"{Perfis.Professor},{Perfis.Admin}")]
-    public async Task<ActionResult<ReservaResponse>> Cancelar(int id) =>
-        Resposta(await reservas.CancelarAsync(id, User.UsuarioId(), User.IsInRole(Perfis.Admin)));
+    public async Task<ActionResult<ReservaResponse>> Cancelar(int id, [FromBody] MotivoRequest? corpo = null) =>
+        Resposta(await reservas.CancelarAsync(id, User.UsuarioId(), User.IsInRole(Perfis.Admin), corpo?.Motivo));
 
     [HttpGet("{id:int}")]
     [Authorize(Roles = $"{Perfis.Professor},{Perfis.Admin}")]

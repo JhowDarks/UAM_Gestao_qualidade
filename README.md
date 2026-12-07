@@ -22,7 +22,7 @@ Todo usuário se cadastra informando o perfil desejado (aluno ou professor). O a
 - **Salas**: cadastro com nome, tipo, capacidade e localização, além de alteração, desativação, consulta e busca por critérios.
 - **Reservas**: criação para qualquer data futura, com verificação de conflito de sala e do professor responsável. Também há alteração, cancelamento, agenda da sala e filtros.
 - **Inscrições**: inscrição com controle de vagas e de conflito de horário, cancelamento até 2 horas antes do início e consulta de participantes.
-- **Notificações**: aviso de cancelamento de reserva, confirmação de inscrição e lembretes 24h e 1h antes da atividade.
+- **Notificações**: avisos no sistema (sem e-mail) de cancelamento de reserva, alteração de sala, confirmação de inscrição e lembretes 24h e 1h antes da atividade.
 
 ## Regras de negócio principais
 
@@ -50,7 +50,7 @@ MVC em camadas: **Controller → Serviço → Repositório → banco**.
 
 ## Como rodar
 
-Implementado até aqui: usuários e perfis (RF01 a RF05), salas (RF06 a RF09 e RF32), reservas (RF10 a RF18 e RF34) e inscrições e filtros (RF19 a RF25 e RF33).
+Implementado até aqui: usuários e perfis (RF01 a RF05), salas (RF06 a RF09 e RF32), reservas (RF10 a RF18 e RF34), inscrições e filtros (RF19 a RF25 e RF33) e notificações no sistema, sem e-mail (RF29 a RF31).
 
 Pré-requisito: Docker com Compose v2.
 
@@ -90,12 +90,12 @@ Os padrões do `docker-compose.yml` servem **apenas para uso local**. Em implant
 | `GET /api/auth/me` | autenticado | RF03 |
 | `GET /api/solicitacoes`, `POST /api/solicitacoes/{id}/aprovar` e `/rejeitar` | ADMIN | RF02 |
 | `GET /api/usuarios`, `GET` e `PUT /api/usuarios/{id}` | ADMIN | RF04 |
-| `GET /api/usuarios/{id}/desativacao` (reservas que seriam canceladas) | ADMIN | RF04 |
+| `GET /api/usuarios/{id}/desativacao` (reservas futuras e inscritos ativos afetados) | ADMIN | RF04, RF29 |
 | `GET /api/tipos-sala` | autenticado | RF06, RF32 |
 | `GET /api/salas` (filtros `nome`, `tipoSalaId`, `capacidadeMinima`, `ativa`), `GET /api/salas/{id}` | autenticado (não ADMIN vê só as ativas) | RF09, RF32 |
 | `POST /api/salas`, `PUT /api/salas/{id}` | ADMIN | RF06, RF07 |
-| `GET /api/salas/{id}/desativacao` (reservas que seriam canceladas) | ADMIN | RF08 |
-| `POST /api/salas/{id}/desativar` e `/reativar` | ADMIN | RF08 |
+| `GET /api/salas/{id}/desativacao` (reservas futuras, inscritos ativos e professores avisados) | ADMIN | RF08, RF29 |
+| `POST /api/salas/{id}/desativar` (corpo opcional `{ "motivo" }`) e `/reativar` | ADMIN | RF08, RF29 |
 | `GET /api/salas/disponibilidade` (`data`, `horaInicio`, `horaFim`; opcionais `tipoSalaId`, `capacidadeMinima`, `ignorarReservaId`) | PROFESSOR, ADMIN | RF10 |
 | `GET /api/salas/{id}/agenda?data=` | PROFESSOR, ADMIN | RF18 |
 | `GET /api/tipos-atividade` | autenticado | RF11 |
@@ -103,13 +103,17 @@ Os padrões do `docker-compose.yml` servem **apenas para uso local**. Em implant
 | `POST /api/reservas` | PROFESSOR | RF11–RF14 |
 | `GET /api/reservas/{id}` | PROFESSOR, ADMIN | RF17, RF18 |
 | `PUT /api/reservas/{id}` | PROFESSOR responsável | RF15 |
-| `POST /api/reservas/{id}/cancelar` | PROFESSOR responsável, ADMIN | RF16 |
+| `POST /api/reservas/{id}/cancelar` (corpo opcional `{ "motivo" }` quando `ADMIN`) | PROFESSOR responsável, ADMIN | RF16, RF29 |
 | `GET /api/reservas/minhas` (filtros `de`, `ate`, `status`, `salaId`) | PROFESSOR | RF17, RF34 |
 | `GET /api/reservas/disponiveis` (filtros `de`, `ate`, `tipoAtividadeId`, `professorId`, `somenteComVagas`, `pagina`, `tamanho`) | ALUNO, PROFESSOR | RF19, RF33 |
 | `POST /api/reservas/{id}/inscricoes` | ALUNO, PROFESSOR | RF20–RF22 |
 | `POST /api/inscricoes/{id}/cancelar` | ALUNO, PROFESSOR (próprio inscrito) | RF23 |
 | `GET /api/inscricoes/minhas` (filtros `de`, `ate`, `status`) | ALUNO, PROFESSOR | RF24 |
 | `GET /api/reservas/{id}/participantes` | PROFESSOR responsável, ADMIN | RF25 |
+| `GET /api/notificacoes` (filtros `somenteNaoLidas`, `pagina`, `tamanho`) | autenticado | RF29–RF31 |
+| `GET /api/notificacoes/contagem` (não lidas) | autenticado | RF29–RF31 |
+| `POST /api/notificacoes/{id}/lida` | autenticado (próprio usuário) | RF29–RF31 |
+| `POST /api/notificacoes/lidas` (marca todas como lidas) | autenticado | RF29–RF31 |
 
 No `PUT /api/salas/{id}`, no `PUT /api/usuarios/{id}` e no `PUT /api/reservas/{id}`, o campo opcional `atualizadoEm` (o valor lido na consulta) faz a API responder 409 se o registro tiver sido alterado nesse intervalo.
 
@@ -126,6 +130,19 @@ Regras de reservas e inscrições (datas e horários no fuso America/Sao_Paulo):
 - Cancelamento de inscrição: permitido apenas ao próprio inscrito e até 2 horas antes do início da atividade (`409` após o prazo ou se já começou), mantendo o registro com status `CANCELADA`.
 - Reserva com inscritos ativos: não pode ter data, horário de início nem horário de fim alterados (`409`), nem o limite reduzido abaixo da quantidade de inscrições ativas (`409`).
 - Cascatas: cancelar uma reserva, desativar uma sala ou inativar/alterar o perfil de um professor cancela na mesma transação as inscrições ativas das reservas afetadas; inativar um usuário (ou torná-lo `ADMIN`) cancela suas inscrições ativas futuras.
+
+Regras de notificações (somente no sistema, sem e-mail):
+
+- Sem e-mail: as notificações existem apenas dentro do sistema (não há envio por e-mail nem notificações externas).
+- Privacidade: cada usuário autenticado (`ADMIN`, `PROFESSOR` ou `ALUNO`) consulta, conta e marca como lidas apenas as próprias notificações já enviadas (`404` para notificação de outro usuário, inexistente ou ainda não enviada).
+- Quem é avisado em cada situação:
+  - Inscrição: o inscrito recebe confirmação imediata (`CONFIRMACAO_INSCRICAO`) na mesma transação.
+  - Cancelamento de reserva: todos os inscritos ativos no momento recebem aviso (`CANCELAMENTO_RESERVA`), inclusive nas cascatas ao desativar sala ou inativar/alterar perfil de professor. O professor responsável também é avisado quando a ação é do `ADMIN` (cancelar reserva do professor ou desativar sala); quando o próprio professor cancela ou perde o perfil/é inativado, ele não é avisado.
+  - Alteração de sala: ao mudar a sala de uma reserva com inscritos ativos, os inscritos recebem aviso (`ALTERACAO_RESERVA`) com a sala antiga e a nova (data e horário seguem bloqueados quando há inscritos).
+  - Cancelar a própria inscrição ou inativar/tornar `ADMIN` um aluno: sem aviso a ninguém; os lembretes ainda não enviados são removidos.
+- Lembretes de 24h e 1h: agendados na inscrição apenas para o inscrito (o professor responsável não recebe lembretes) e somente os que ainda não venceram (fuso `America/Sao_Paulo`). Ficam ocultos até o envio e só são entregues até o início da atividade se a reserva estiver `CONFIRMADA` e a inscrição `ATIVA`; se houver cancelamento ou se a atividade já tiver começado, os lembretes pendentes são removidos ou descartados.
+- Processador em segundo plano: verifica lembretes vencidos a cada 30 segundos por padrão (`Notificacoes__IntervaloSegundos`), configurável também por `Notificacoes__ProcessadorAtivo` (`true` por padrão; `false` desativa), de forma idempotente e segura com múltiplas instâncias.
+- Motivo opcional: ao cancelar reserva ou desativar sala, o `ADMIN` pode enviar `motivo` de até 200 caracteres (espaços nas pontas são removidos; em branco ou só pontos é omitido; acima de 200 caracteres ou com caractere nulo retorna `400`). Quando informado, o motivo entra no texto do aviso; se um `PROFESSOR` enviar `motivo` ao cancelar a própria reserva, ele é ignorado.
 
 ### Verificação
 
