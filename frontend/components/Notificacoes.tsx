@@ -31,8 +31,10 @@ export function Sino() {
   const raiz = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const anterior = useRef<number | null>(null);
+  const ultimaContagem = useRef(0);
 
   const contar = useCallback(async () => {
+    ultimaContagem.current = Date.now();
     try {
       const { naoLidas: n } = await api<{ naoLidas: number }>("/notificacoes/contagem");
       setNaoLidas(n);
@@ -52,20 +54,24 @@ export function Sino() {
       clearInterval(temporizador);
       temporizador = undefined;
     };
+    // focus e visibilitychange disparam juntos ao voltar à aba: uma consulta basta.
+    const contarSeVelha = () => {
+      if (Date.now() - ultimaContagem.current > 2000) contar();
+    };
     const iniciar = () => {
       parar();
-      contar();
+      contarSeVelha();
       temporizador = setInterval(contar, INTERVALO_MS);
     };
     const visibilidade = () => (document.visibilityState === "visible" ? iniciar() : parar());
     if (document.visibilityState === "visible") iniciar();
     document.addEventListener("visibilitychange", visibilidade);
-    window.addEventListener("focus", contar);
+    window.addEventListener("focus", contarSeVelha);
     window.addEventListener(NOTIFICACOES_ALTERADAS, contar);
     return () => {
       parar();
       document.removeEventListener("visibilitychange", visibilidade);
-      window.removeEventListener("focus", contar);
+      window.removeEventListener("focus", contarSeVelha);
       window.removeEventListener(NOTIFICACOES_ALTERADAS, contar);
       setNaoLidas(null);
       setAnuncio("");
@@ -77,7 +83,13 @@ export function Sino() {
   useEffect(() => {
     if (!aberto) return;
     const fora = (e: MouseEvent) => {
-      if (raiz.current && !raiz.current.contains(e.target as Node)) setAberto(false);
+      if (raiz.current && !raiz.current.contains(e.target as Node)) {
+        setAberto(false);
+        // Clique em área sem foco deixaria o foco no body: devolve ao sino.
+        setTimeout(() => {
+          if (document.activeElement === document.body || document.activeElement === null) botao.current?.focus();
+        }, 0);
+      }
     };
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -102,7 +114,7 @@ export function Sino() {
         type="button"
         className="secundario sino-botao"
         aria-expanded={aberto}
-        aria-controls="painel-notificacoes"
+        aria-controls={aberto ? "painel-notificacoes" : undefined}
         aria-label={naoLidas === null ? "Notificações" : `Notificações, ${plural(total)}`}
         onClick={() => setAberto((v) => !v)}
       >
@@ -115,20 +127,29 @@ export function Sino() {
       <p className="so-leitor" role="status" aria-live="polite">{anuncio}</p>
       {aberto && (
         <PainelNotificacoes
-          fechar={() => setAberto(false)}
-          alterou={contar}
+          fechar={() => {
+            setAberto(false);
+            botao.current?.focus();
+          }}
         />
       )}
     </div>
   );
 }
 
-function PainelNotificacoes({ fechar, alterou }: { fechar: () => void; alterou: () => void }) {
+function PainelNotificacoes({ fechar }: { fechar: () => void }) {
   const { usuario } = useSessao();
   const [itens, setItens] = useState<Notificacao[] | null>(null);
   const [erro, setErro] = useState("");
   const [erroAcao, setErroAcao] = useState("");
   const [versao, setVersao] = useState(0);
+  const painel = useRef<HTMLElement>(null);
+  const todas = useRef<HTMLButtonElement>(null);
+
+  // Ao abrir, o foco entra no painel.
+  useEffect(() => {
+    painel.current?.focus();
+  }, []);
 
   useEffect(() => {
     let atual = true;
@@ -156,8 +177,12 @@ function PainelNotificacoes({ fechar, alterou }: { fechar: () => void; alterou: 
     try {
       const nova = await api<Notificacao>(`/notificacoes/${n.id}/lida`, { method: "POST" });
       setItens((atuais) => atuais?.map((x) => (x.id === n.id ? nova : x)) ?? null);
-      alterou();
       avisarAlteracao();
+      // O botão clicado some: o foco vai para "Marcar todas" (se ainda ativo) ou para o painel.
+      requestAnimationFrame(() => {
+        if (todas.current && !todas.current.disabled) todas.current.focus();
+        else painel.current?.focus();
+      });
     } catch (e) {
       setErroAcao(mensagemDe(e));
     }
@@ -169,16 +194,17 @@ function PainelNotificacoes({ fechar, alterou }: { fechar: () => void; alterou: 
       await api("/notificacoes/lidas", { method: "POST" });
       setVersao((v) => v + 1);
       avisarAlteracao();
+      requestAnimationFrame(() => painel.current?.focus());
     } catch (e) {
       setErroAcao(mensagemDe(e));
     }
   }
 
   return (
-    <section id="painel-notificacoes" className="painel-notificacoes" aria-label="Notificações recentes">
+    <section id="painel-notificacoes" ref={painel} tabIndex={-1} className="painel-notificacoes" aria-label="Notificações recentes">
       <div className="titulo-painel">
         <h2>Notificações</h2>
-        <button type="button" className="secundario" disabled={!temNaoLida} onClick={marcarTodas}>
+        <button ref={todas} type="button" className="secundario" disabled={!temNaoLida} onClick={marcarTodas}>
           Marcar todas como lidas
         </button>
       </div>

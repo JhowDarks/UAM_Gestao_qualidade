@@ -72,9 +72,9 @@ export function TabelaReservas({
           {(confirmando.inscritos ?? 0) > 0 && (
             <p className="aviso">
               {confirmando.inscritos === 1 ? "1 inscrito será cancelado e avisado." : `${confirmando.inscritos} inscritos serão cancelados e avisados.`}
-              {admin && " O professor responsável também será avisado."}
             </p>
           )}
+          {admin && <p className="aviso">O professor responsável também será avisado.</p>}
           {admin && (
             <label>
               Motivo (opcional)
