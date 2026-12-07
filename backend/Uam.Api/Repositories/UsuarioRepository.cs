@@ -12,7 +12,8 @@ public sealed class UsuarioRepository(AppDbContext db) : IUsuarioRepository
 
     public Task<List<Usuario>> ListarAsync(string? busca, Perfil? perfil, StatusUsuario? status)
     {
-        var query = db.Usuarios.AsNoTracking();
+        // Contas excluídas não aparecem na gestão de usuários.
+        var query = db.Usuarios.AsNoTracking().Where(u => u.Status != StatusUsuario.EXCLUIDO);
         if (!string.IsNullOrWhiteSpace(busca))
         {
             var termo = busca.Trim().ToLower();

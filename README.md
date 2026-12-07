@@ -2,6 +2,12 @@
 
 Projeto para a aula de Gestão de Qualidade da Anhembi Morumbi.
 
+## Alunos
+
+Yan Eduardo Lima Nogueira 125111363066
+Rafaella Santos Queiroz 12526158846
+Gustavo Cruz De Brito 12526118592
+
 ## Sobre o projeto
 
 Sistema de **reservas de salas** para uma instituição de ensino. Professores reservam salas para atividades (aulas, workshops, monitorias) e alunos e professores se inscrevem nessas atividades. O sistema evita conflitos de horário e mantém os participantes informados por notificações.
@@ -50,7 +56,7 @@ MVC em camadas: **Controller → Serviço → Repositório → banco**.
 
 ## Como rodar
 
-Implementado até aqui: usuários e perfis (RF01 a RF05), salas (RF06 a RF09 e RF32), reservas (RF10 a RF18 e RF34), inscrições e filtros (RF19 a RF25 e RF33) e notificações no sistema, sem e-mail (RF29 a RF31).
+Implementado até aqui: todos os 34 requisitos funcionais (RF01 a RF34) — usuários e perfis (RF01 a RF05), salas (RF06 a RF09 e RF32), reservas (RF10 a RF18 e RF34), inscrições e filtros (RF19 a RF25 e RF33), recuperação de senha e exclusão de conta (RF26 a RF28) e notificações no sistema, sem e-mail (RF29 a RF31).
 
 Pré-requisito: Docker com Compose v2.
 
@@ -87,10 +93,17 @@ Os padrões do `docker-compose.yml` servem **apenas para uso local**. Em implant
 |---|---|---|
 | `POST /api/auth/registro` | público | RF01 |
 | `POST /api/auth/login` | público | RF03 |
+| `POST /api/auth/recuperar-senha` | público | RF26 |
 | `GET /api/auth/me` | autenticado | RF03 |
+| `GET /api/conta/exclusao` (pré-visualização da própria exclusão) | ALUNO, PROFESSOR | RF27 |
+| `POST /api/conta/excluir` (confirma com a senha atual) | ALUNO, PROFESSOR | RF27 |
 | `GET /api/solicitacoes`, `POST /api/solicitacoes/{id}/aprovar` e `/rejeitar` | ADMIN | RF02 |
 | `GET /api/usuarios`, `GET` e `PUT /api/usuarios/{id}` | ADMIN | RF04 |
+| `GET /api/usuarios/pedidos-senha` | ADMIN | RF26 |
+| `PUT /api/usuarios/{id}/senha` (definir nova senha) | ADMIN | RF26 |
 | `GET /api/usuarios/{id}/desativacao` (reservas futuras e inscritos ativos afetados) | ADMIN | RF04, RF29 |
+| `GET /api/usuarios/{id}/exclusao` (pré-visualização da exclusão) | ADMIN | RF28 |
+| `DELETE /api/usuarios/{id}` | ADMIN | RF28 |
 | `GET /api/tipos-sala` | autenticado | RF06, RF32 |
 | `GET /api/salas` (filtros `nome`, `tipoSalaId`, `capacidadeMinima`, `ativa`), `GET /api/salas/{id}` | autenticado (não ADMIN vê só as ativas) | RF09, RF32 |
 | `POST /api/salas`, `PUT /api/salas/{id}` | ADMIN | RF06, RF07 |
@@ -143,6 +156,19 @@ Regras de notificações (somente no sistema, sem e-mail):
 - Lembretes de 24h e 1h: agendados na inscrição apenas para o inscrito (o professor responsável não recebe lembretes) e somente os que ainda não venceram (fuso `America/Sao_Paulo`). Ficam ocultos até o envio e só são entregues até o início da atividade se a reserva estiver `CONFIRMADA` e a inscrição `ATIVA`; se houver cancelamento ou se a atividade já tiver começado, os lembretes pendentes são removidos ou descartados.
 - Processador em segundo plano: verifica lembretes vencidos a cada 30 segundos por padrão (`Notificacoes__IntervaloSegundos`), configurável também por `Notificacoes__ProcessadorAtivo` (`true` por padrão; `false` desativa), de forma idempotente e segura com múltiplas instâncias.
 - Motivo opcional: ao cancelar reserva ou desativar sala, o `ADMIN` pode enviar `motivo` de até 200 caracteres (espaços nas pontas são removidos; em branco ou só pontos é omitido; acima de 200 caracteres ou com caractere nulo retorna `400`). Quando informado, o motivo entra no texto do aviso; se um `PROFESSOR` enviar `motivo` ao cancelar a própria reserva, ele é ignorado.
+
+Regras de recuperação de senha e exclusão de conta:
+
+- Recuperação de senha pelo administrador (sem e-mail): `POST /api/auth/recuperar-senha` é público e retorna sempre `202` com a mesma mensagem fixa (mesmo para e-mail inexistente, conta pendente, inativa, excluída ou pedido repetido; `400` apenas para formato de e-mail inválido). Só contas ativas com perfil de acesso geram um pedido pendente (no máximo um por usuário). O `ADMIN` consulta os pedidos pendentes (`GET /api/usuarios/pedidos-senha`) e define a nova senha (`PUT /api/usuarios/{id}/senha`, 8 a 128 caracteres, com efeito imediato) para qualquer usuário não excluído, com ou sem pedido, atendendo os pedidos pendentes dele e informando a senha à pessoa por fora do sistema após confirmar a identidade.
+- Exclusão lógica apenas com a flag `EXCLUIDO` (sem anonimizar): excluir marca apenas `status = EXCLUIDO` e `excluidoEm`, sem apagar notificações nem anonimizar nome, e-mail ou `senha_hash`. O e-mail continua ocupado (novo cadastro com o mesmo e-mail retorna `409`). A operação é irreversível.
+- Cascata na exclusão: na mesma transação e com as travas na mesma ordem da inativação, cancela reservas futuras do professor (avisando os inscritos ativos) e inscrições futuras do próprio usuário (sem aviso, removendo lembretes pendentes). A pré-visualização (`GET /api/conta/exclusao` e `GET /api/usuarios/{id}/exclusao`) e o `DELETE /api/usuarios/{id}` retornam `reservasCanceladas`, `inscritosAvisados` e `inscricoesCanceladas`.
+- Quem pode excluir e proteção do último administrador:
+  - `ALUNO` e `PROFESSOR` ativos excluem a própria conta em `POST /api/conta/excluir` confirmando com a senha atual (`400` se a senha estiver incorreta; `ADMIN` recebe `403`). A tela encerra a sessão e redireciona ao login com aviso.
+  - `ADMIN` exclui qualquer outro usuário (`ATIVO`, `INATIVO` ou `PENDENTE`) em `DELETE /api/usuarios/{id}` sem exigir senha do alvo, mas não pode excluir a si mesmo (`409`); como quem exclui precisa ser um administrador ativo, o último administrador ativo fica protegido (inclusive em exclusões simultâneas entre administradores).
+- Conta excluída: não faz login (`401`, mesma resposta de credencial inválida), tokens já emitidos deixam de valer (`401`), não pode ser reativada, editada, ter solicitação aprovada/rejeitada nem ter senha redefinida (`409`), e nova tentativa de exclusão retorna `409`. Deixa de aparecer em `GET /api/usuarios`, `GET /api/professores` e solicitações pendentes, mantendo o nome visível nas telas de histórico e a consulta direta `GET /api/usuarios/{id}` com status `EXCLUIDO`.
+- Limitações conhecidas:
+  - Sessões já abertas (tokens JWT ainda dentro da validade) continuam funcionando após o administrador redefinir a senha, até o token expirar.
+  - O pedido anônimo (`POST /api/auth/recuperar-senha`) não possui limite de taxa (*rate limit*).
 
 ### Verificação
 

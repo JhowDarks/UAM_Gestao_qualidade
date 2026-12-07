@@ -23,6 +23,16 @@ public class AuthController(IAuthService auth) : ApiControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<LoginResponse>> Login(LoginRequest request) => Resposta(await auth.LoginAsync(request));
 
+    /// <summary>RF26: a resposta é sempre a mesma, exista ou não a conta.</summary>
+    [HttpPost("recuperar-senha")]
+    [AllowAnonymous]
+    public async Task<ActionResult<MensagemResponse>> RecuperarSenha(RecuperarSenhaRequest request)
+    {
+        await auth.PedirNovaSenhaAsync(request);
+        return Accepted(new MensagemResponse(
+            "Se o e-mail estiver cadastrado, o administrador foi avisado e vai definir uma nova senha."));
+    }
+
     [HttpGet("me")]
     [Authorize]
     public Task<UsuarioResponse> Me() => auth.ObterAtualAsync(User.UsuarioId());

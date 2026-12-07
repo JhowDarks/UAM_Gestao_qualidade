@@ -172,6 +172,23 @@ export interface Desativacao {
   professoresAvisados: number;
 }
 
+/** O que a exclusão de uma conta cancela (prévia) ou cancelou (resposta). */
+export interface Exclusao {
+  reservasCanceladas: number;
+  inscritosAvisados: number;
+  inscricoesCanceladas: number;
+}
+
+export interface PedidoSenha {
+  id: number;
+  usuarioId: number;
+  nome: string;
+  email: string;
+  perfil: Perfil;
+  status: StatusUsuario;
+  solicitadoEm: string;
+}
+
 const CHAVE_TOKEN = "uam.token";
 
 export const lerToken = () => localStorage.getItem(CHAVE_TOKEN);

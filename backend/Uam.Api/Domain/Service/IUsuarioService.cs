@@ -10,4 +10,9 @@ public interface IUsuarioService
     Task<Resultado<UsuarioResponse>> ObterAsync(int id);
     Task<Resultado<DesativacaoResponse>> PreverDesativacaoAsync(int id);
     Task<Resultado<UsuarioAtualizadoResponse>> AtualizarAsync(int id, AtualizarUsuarioRequest request, int autorId);
+    Task<List<PedidoSenhaResponse>> ListarPedidosSenhaAsync();
+    Task<Erro?> DefinirSenhaAsync(int id, string novaSenha, int autorId);
+    Task<Resultado<ExclusaoResponse>> PreverExclusaoAsync(int id);
+    Task<Resultado<ExclusaoResponse>> ExcluirAsync(int id, int autorId);
+    Task<Resultado<ExclusaoResponse>> ExcluirPropriaContaAsync(int id, string senha);
 }
