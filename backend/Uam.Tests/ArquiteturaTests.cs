@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Uam.Api.Controllers;
 
 namespace Uam.Tests;
@@ -50,6 +51,77 @@ public class ArquiteturaTests
             .Where(x => Proibidos.Any(p => (x.Tipo.FullName ?? "").StartsWith(p, StringComparison.Ordinal)))
             .Select(x => $"{x.Controller.Name} -> {x.Tipo.FullName}")
             .Distinct()
+            .ToList();
+
+        Assert.Empty(violacoes);
+    }
+
+    private static string PastaApi()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidata = Path.Combine(dir.FullName, "Uam.Api");
+            if (File.Exists(Path.Combine(candidata, "Uam.Api.csproj")))
+                return candidata;
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Pasta Uam.Api não encontrada a partir de " + AppContext.BaseDirectory);
+    }
+
+    private static IEnumerable<(string Arquivo, string Texto)> Fontes(string subpasta)
+    {
+        var pasta = Path.Combine(PastaApi(), subpasta);
+        Assert.True(Directory.Exists(pasta), $"Pasta {pasta} não existe");
+        var arquivos = Directory.GetFiles(pasta, "*.cs", SearchOption.AllDirectories);
+        Assert.NotEmpty(arquivos);
+        return arquivos.Select(a => (Path.GetFileName(a), File.ReadAllText(a)));
+    }
+
+    [Fact]
+    public void Fontes_dos_controllers_nao_mencionam_banco_nem_repositorios()
+    {
+        string[] proibidos = ["AppDbContext", "DbContext", "EntityFrameworkCore", "Npgsql", "DbUpdateException", "Repositories"];
+
+        var violacoes = Fontes("Controllers")
+            .SelectMany(f => proibidos.Where(p => f.Texto.Contains(p, StringComparison.Ordinal)).Select(p => $"{f.Arquivo} -> {p}"))
+            .ToList();
+
+        Assert.Empty(violacoes);
+    }
+
+    [Fact]
+    public void Controllers_so_dependem_de_servicos()
+    {
+        var violacoes = Controllers()
+            .SelectMany(c => c.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .SelectMany(ctor => ctor.GetParameters())
+                .Select(p => (Controller: c, Tipo: p.ParameterType)))
+            .Where(x => x.Tipo.Namespace is { } ns && ns.StartsWith("Uam.Api", StringComparison.Ordinal)
+                        && ns != "Uam.Api.Services")
+            .Select(x => $"{x.Controller.Name} -> {x.Tipo.FullName}")
+            .Distinct()
+            .ToList();
+
+        Assert.Empty(violacoes);
+        Assert.DoesNotContain(Controllers().SelectMany(c => c.GetConstructors().SelectMany(k => k.GetParameters())),
+            p => Regex.IsMatch(p.ParameterType.Name, "^I\\w+Repository$"));
+    }
+
+    [Fact]
+    public void Servicos_nao_usam_ef_nem_repositorios_concretos()
+    {
+        var concretos = typeof(ApiControllerBase).Assembly.GetTypes()
+            .Where(t => t.Namespace == "Uam.Api.Repositories" && t is { IsClass: true, IsAbstract: false } && !t.IsNested)
+            .Select(t => t.Name)
+            .ToList();
+        Assert.NotEmpty(concretos);
+
+        var violacoes = Fontes("Services")
+            .SelectMany(f => new[] { "Microsoft.EntityFrameworkCore", "Npgsql", "AppDbContext" }
+                .Concat(concretos)
+                .Where(p => Regex.IsMatch(f.Texto, $@"\b{Regex.Escape(p)}\b") || (p.Contains('.') && f.Texto.Contains(p, StringComparison.Ordinal)))
+                .Select(p => $"{f.Arquivo} -> {p}"))
             .ToList();
 
         Assert.Empty(violacoes);
