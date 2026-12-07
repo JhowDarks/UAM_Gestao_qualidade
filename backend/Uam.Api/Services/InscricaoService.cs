@@ -85,6 +85,9 @@ public sealed class InscricaoService(
             .Select(i => InscricaoResponse.De(i, agora)).ToList();
     }
 
+    /// <summary>Com tamanho 100, o Skip fica em 10 milhões, longe de estourar o int.</summary>
+    private const int PaginaMaxima = 100_000;
+
     public async Task<Resultado<PaginaResponse<ReservaDisponivelResponse>>> DisponiveisAsync(
         int usuarioId, DateOnly? de, DateOnly? ate, int? tipoAtividadeId, int? professorId, bool somenteComVagas,
         int pagina, int tamanho)
@@ -93,6 +96,8 @@ public sealed class InscricaoService(
             return Erro.Invalido("A data final do período não pode ser anterior à inicial.");
         if (pagina < 1)
             return Erro.Invalido("A página deve ser maior que zero.");
+        if (pagina > PaginaMaxima)
+            return Erro.Invalido($"A página deve ser no máximo {PaginaMaxima}.");
         if (tamanho is < 1 or > 100)
             return Erro.Invalido("O tamanho da página deve estar entre 1 e 100.");
 

@@ -31,13 +31,3 @@ public class UsuariosController(IUsuarioService usuarios) : ApiControllerBase
     public async Task<ActionResult<UsuarioAtualizadoResponse>> Atualizar(int id, AtualizarUsuarioRequest request) =>
         Resposta(await usuarios.AtualizarAsync(id, request, User.UsuarioId()));
 }
-
-/// <summary>Lista leve (id e nome) dos professores ativos, para o filtro das reservas disponíveis.</summary>
-[ApiController]
-[Route("api/professores")]
-[Authorize]
-public class ProfessoresController(IUsuarioService usuarios) : ControllerBase
-{
-    [HttpGet]
-    public Task<List<ProfessorResumoResponse>> Listar() => usuarios.ListarProfessoresAsync();
-}
