@@ -117,10 +117,23 @@ public sealed class InscricaoRepository(AppDbContext db) : IInscricaoRepository
         }).ToList(), total);
     }
 
-    private static Task<int> Cancelar(IQueryable<Inscricao> inscricoes, DateTime agoraUtc) =>
-        inscricoes.Where(i => i.Status == StatusInscricao.ATIVA).ExecuteUpdateAsync(u => u
-            .SetProperty(i => i.Status, StatusInscricao.CANCELADA)
-            .SetProperty(i => i.CanceladaEm, agoraUtc));
+    /// <summary>
+    /// Trava as inscrições ativas da consulta em ordem de id e só então as cancela. O UPDATE em massa sozinho
+    /// trava na ordem em que o plano varre a tabela; duas cascatas em ordens diferentes poderiam se travar.
+    /// </summary>
+    private async Task<int> Cancelar(IQueryable<Inscricao> inscricoes, DateTime agoraUtc)
+    {
+        var ids = await inscricoes.Where(i => i.Status == StatusInscricao.ATIVA)
+            .Select(i => i.Id).OrderBy(id => id).ToArrayAsync();
+        if (ids.Length == 0)
+            return 0;
+
+        await db.Database.ExecuteSqlAsync($"SELECT id FROM inscricao WHERE id = ANY({ids}) ORDER BY id FOR UPDATE");
+        return await db.Inscricoes.Where(i => ids.Contains(i.Id) && i.Status == StatusInscricao.ATIVA)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(i => i.Status, StatusInscricao.CANCELADA)
+                .SetProperty(i => i.CanceladaEm, agoraUtc));
+    }
 
     public Task<int> CancelarAtivasDaReservaAsync(int reservaId, DateTime agoraUtc) =>
         Cancelar(db.Inscricoes.Where(i => i.ReservaId == reservaId), agoraUtc);
