@@ -6,6 +6,8 @@ using Microsoft.Extensions.Options;
 using Uam.Api.Auth;
 using Uam.Api.Data;
 using Uam.Api.Domain;
+using Uam.Api.Repositories;
+using Uam.Api.Services;
 using Uam.Api.Validacao;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,6 +25,17 @@ builder.Services.AddOptions<JwtOptions>()
     .Validate(o => o.Key.Length >= 32, "Configure Jwt__Key com pelo menos 32 caracteres.")
     .ValidateOnStart();
 builder.Services.AddOptions<AdminOptions>().BindConfiguration("Admin");
+
+builder.Services.AddScoped<IUnidadeDeTrabalho, UnidadeDeTrabalho>();
+builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+builder.Services.AddScoped<ISolicitacaoRepository, SolicitacaoRepository>();
+builder.Services.AddScoped<ISalaRepository, SalaRepository>();
+builder.Services.AddScoped<IReservaRepository, ReservaRepository>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUsuarioService, UsuarioService>();
+builder.Services.AddScoped<ISolicitacaoService, SolicitacaoService>();
+builder.Services.AddScoped<ISalaService, SalaService>();
+builder.Services.AddScoped<IReservaService, ReservaService>();
 
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton(TimeProvider.System);

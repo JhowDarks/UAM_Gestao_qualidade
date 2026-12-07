@@ -1,8 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
-using Uam.Api.Data;
+using Uam.Api.Repositories;
 
 namespace Uam.Api.Auth;
 
@@ -14,10 +13,10 @@ public static class UsuarioAtualValidator
     /// </summary>
     public static async Task ValidarAsync(TokenValidatedContext context)
     {
-        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+        var usuarios = context.HttpContext.RequestServices.GetRequiredService<IUsuarioRepository>();
         var sub = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Sub);
         var usuario = int.TryParse(sub, out var id)
-            ? await db.Usuarios.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id)
+            ? await usuarios.ObterSemRastreioAsync(id)
             : null;
 
         if (usuario is null || !usuario.PodeAcessar)
