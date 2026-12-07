@@ -15,6 +15,8 @@ interface Sessao {
   /** O próprio usuário acabou de excluir a conta: o login confirma. */
   excluida: boolean;
   contaExcluida: () => void;
+  /** O login já exibiu a confirmação: ela não se repete. */
+  avisoExclusaoVisto: () => void;
   entrar: (token: string, usuario: Usuario) => void;
   sair: () => void;
 }
@@ -78,8 +80,12 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
     router.replace("/login");
   }, [router]);
 
+  const avisoExclusaoVisto = useCallback(() => setExcluida(false), []);
+
   return (
-    <SessaoContext.Provider value={{ usuario, carregando, encerrada, excluida, contaExcluida, entrar, sair }}>
+    <SessaoContext.Provider
+      value={{ usuario, carregando, encerrada, excluida, contaExcluida, avisoExclusaoVisto, entrar, sair }}
+    >
       <a className="pular" href="#conteudo">
         Pular para o conteúdo
       </a>

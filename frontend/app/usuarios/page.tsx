@@ -48,6 +48,18 @@ function Usuarios() {
     if (!atual || atual === document.body || atual.id === alvo) focar(alvo);
   }, [lista]);
 
+  // Exclusão recusada porque a conta mudou: se a linha sumir, o botão que abriu o diálogo some junto.
+  const exclusaoRecusada = useRef<number | null>(null);
+  useEffect(() => {
+    const id = exclusaoRecusada.current;
+    if (id === null || exclusao || lista?.some((u) => u.id === id)) return;
+    exclusaoRecusada.current = null;
+    // Depois de o diálogo fechar. Não tira o foco de quem já o tem.
+    setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) focar("titulo-usuarios");
+    });
+  }, [lista, exclusao]);
+
   useEffect(() => {
     let atual = true; // false quando o filtro muda: a resposta antiga é descartada
     const query = new URLSearchParams(Object.entries(filtro).filter(([, valor]) => valor));
@@ -116,8 +128,12 @@ function Usuarios() {
         <ExclusaoUsuario
           usuario={exclusao}
           fechar={() => setExclusao(null)}
-          desatualizado={() => setVersao((v) => v + 1)}
+          desatualizado={() => {
+            exclusaoRecusada.current = exclusao.id;
+            setVersao((v) => v + 1);
+          }}
           excluido={(feito) => {
+            exclusaoRecusada.current = null;
             setExclusao(null);
             setEdicao((atual) => (atual?.id === exclusao.id ? null : atual));
             const partes = [
@@ -246,6 +262,7 @@ function Usuarios() {
                         aria-label={`Excluir usuário ${u.nome}`}
                         onClick={() => {
                           limparMensagens();
+                          exclusaoRecusada.current = null;
                           setExclusao(u);
                         }}
                       >
@@ -454,6 +471,7 @@ function ExclusaoUsuario({
       foco={focoExcluir(usuario.id)}
       bloqueado={!contagem}
       ocupado={enviando}
+      erro={erro}
       cancelar={fechar}
       aoConfirmar={excluir}
     >

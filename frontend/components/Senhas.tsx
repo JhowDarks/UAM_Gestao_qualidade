@@ -38,6 +38,9 @@ export function PedidosSenha({ versao, definir }: { versao: number; definir: (al
       <h2 id="titulo-pedidos" tabIndex={-1}>
         Pedidos de senha{pedidos && !erro ? ` (${pedidos.length})` : ""}
       </h2>
+      <p className="aviso">
+        Qualquer pessoa pode abrir um pedido informando um e-mail. Confirme a identidade de quem pediu antes de informar a nova senha.
+      </p>
       {erro ? (
         <>
           <p className="erro" role="alert">{erro}</p>
@@ -136,6 +139,7 @@ export function DefinirSenha({
       formulario={formulario}
       foco={alvo.foco}
       ocupado={enviando}
+      erro={erro}
       cancelar={fechar}
       leve
     >

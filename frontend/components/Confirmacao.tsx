@@ -14,6 +14,7 @@ export function Confirmacao({
   formulario,
   bloqueado,
   ocupado,
+  erro,
   children,
 }: {
   titulo: string;
@@ -32,6 +33,8 @@ export function Confirmacao({
   bloqueado?: boolean;
   /** Envio em andamento: o diálogo não fecha até a resposta. */
   ocupado?: boolean;
+  /** Falha do envio: o foco volta ao primeiro campo ou, sem campos, ao botão de voltar. */
+  erro?: string;
   children: React.ReactNode;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -51,6 +54,11 @@ export function Confirmacao({
       });
     };
   }, [foco]);
+
+  // Os botões desabilitados durante o envio perdem o foco.
+  useEffect(() => {
+    if (erro && !ocupado) dialogo.current?.querySelector<HTMLElement>("input, .acoes button")?.focus();
+  }, [erro, ocupado]);
 
   return (
     <dialog

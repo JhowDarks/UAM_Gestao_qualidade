@@ -70,6 +70,7 @@ function ExclusaoPropria({ fechar }: { fechar: () => void }) {
       foco="excluir-conta"
       bloqueado={!contagem}
       ocupado={enviando}
+      erro={erro}
       cancelar={fechar}
     >
       <p>Você perderá o acesso ao sistema. Esta ação é irreversível.</p>
